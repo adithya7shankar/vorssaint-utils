@@ -13,7 +13,7 @@ import Foundation
 final class ClipboardAutoClearService {
     static let shared = ClipboardAutoClearService()
 
-    private var timer: Timer?
+    private var stopPolling: (() -> Void)?
     /// The change count last acted on, and when it first appeared. The date is
     /// wall clock rather than a count of ticks: timers do not fire while the
     /// Mac sleeps, so a machine asleep past the delay clears on the first tick
@@ -48,9 +48,9 @@ final class ClipboardAutoClearService {
         let defaults = UserDefaults.standard
         let isAvailable = AppFeature.clipboardHistory.isAvailable
         if isAvailable, defaults.bool(forKey: DefaultsKey.clipboardAutoClearOnDelay) {
-            startTimer()
+            startPolling()
         } else {
-            stopTimer()
+            stopDelayedPolling()
         }
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         syncObserver(&sleepObserver,
@@ -88,20 +88,17 @@ final class ClipboardAutoClearService {
         }
     }
 
-    private func startTimer() {
-        guard timer == nil else { return }
+    private func startPolling() {
+        guard stopPolling == nil else { return }
         baseline()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            self?.tick()
+        stopPolling = ClipboardPoller.shared.subscribe(.autoClear) { [weak self] count in
+            self?.tick(changeCount: count)
         }
-        timer.tolerance = 0.2
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
     }
 
-    private func stopTimer() {
-        timer?.invalidate()
-        timer = nil
+    private func stopDelayedPolling() {
+        stopPolling?()
+        stopPolling = nil
         readGeneration &+= 1
         readInFlight = false
     }
@@ -116,26 +113,25 @@ final class ClipboardAutoClearService {
         }
     }
 
-    private func tick() {
+    private func tick(changeCount: Int) {
+        guard !readInFlight else { return }
         let delay = Defaults.sanitizedClipboardAutoClearDelay(
             UserDefaults.standard.integer(forKey: DefaultsKey.clipboardAutoClearDelay))
-        readChangeCount { [weak self] count in
-            guard let self else { return }
-            switch ClipboardAutoClearSupport.decide(changeCount: count,
-                                                    lastChangeCount: self.lastChangeCount,
-                                                    lastClearedChangeCount: self.lastClearedChangeCount,
-                                                    lastChangeDate: self.lastChangeDate,
-                                                    now: Date(),
-                                                    delay: TimeInterval(delay)) {
-            case .noteChange:
-                self.lastChangeCount = count
-                self.lastChangeDate = Date()
-            case .clear:
-                self.clearNow(expecting: count,
-                              triggerPreferenceKey: DefaultsKey.clipboardAutoClearOnDelay)
-            case .wait:
-                break
-            }
+        let now = Date()
+        switch ClipboardAutoClearSupport.decide(changeCount: changeCount,
+                                                lastChangeCount: lastChangeCount,
+                                                lastClearedChangeCount: lastClearedChangeCount,
+                                                lastChangeDate: lastChangeDate,
+                                                now: now,
+                                                delay: TimeInterval(delay)) {
+        case .noteChange:
+            lastChangeCount = changeCount
+            lastChangeDate = now
+        case .clear:
+            clearNow(expecting: changeCount,
+                     triggerPreferenceKey: DefaultsKey.clipboardAutoClearOnDelay)
+        case .wait:
+            break
         }
     }
 
@@ -157,7 +153,7 @@ final class ClipboardAutoClearService {
         GeneralPasteboardAccess.shared.async { [weak self] in
             let count = NSPasteboard.general.changeCount
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.readGeneration == generation else { return }
+                guard let self, self.readGeneration == generation, self.readInFlight else { return }
                 self.readInFlight = false
                 completion(count)
             }

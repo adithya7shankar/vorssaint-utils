@@ -41,7 +41,7 @@ enum ClipboardCaptureRestoreTests {
         var lastChangeCount = 0
         var captureState = ClipboardHistoryCaptureState()
         var panel: NSPanel?
-        var timer: Timer?
+        var stopPolling: (() -> Void)?
         var retentionTimer: Timer?
         static let pasteboardTimeout: TimeInterval = 5
         // Rich payload decoding is covered elsewhere; this fixture exercises

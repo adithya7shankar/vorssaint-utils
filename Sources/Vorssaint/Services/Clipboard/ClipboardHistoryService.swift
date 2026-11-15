@@ -70,7 +70,7 @@ final class ClipboardHistoryService: ObservableObject {
     /// always agree, even if the setting changes while it is open.
     @Published private(set) var quickLayout = ClipboardHistoryLayout.current()
 
-    private var timer: Timer?
+    private var stopPolling: (() -> Void)?
     /// Entries age out with nothing new copied, so the retention window is
     /// also checked on its own clock instead of only after each capture.
     private var retentionTimer: Timer?
@@ -652,16 +652,10 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     private func start() {
-        guard timer == nil else {
-            isRunning = true
-            return
+        guard stopPolling == nil else { return }
+        stopPolling = ClipboardPoller.shared.subscribe(.history) { [weak self] count in
+            self?.captureIfChanged(observedChangeCount: count)
         }
-        let timer = Timer(timeInterval: 0.8, repeats: true) { [weak self] _ in
-            self?.captureIfChanged()
-        }
-        timer.tolerance = 0.25
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
         let retentionTimer = Timer(timeInterval: 3_600, repeats: true) { [weak self] _ in
             self?.trimToLimit()
         }
@@ -675,8 +669,8 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     private func stop() {
-        timer?.invalidate()
-        timer = nil
+        stopPolling?()
+        stopPolling = nil
         retentionTimer?.invalidate()
         retentionTimer = nil
         isRunning = false
@@ -698,8 +692,17 @@ final class ClipboardHistoryService: ObservableObject {
         case text(String)
     }
 
-    private func captureIfChanged(historyPanelClosing: Bool = false) {
-        guard isRunning, let generation = captureState.begin() else { return }
+    private func captureIfChanged(historyPanelClosing: Bool = false, observedChangeCount: Int? = nil) {
+        guard isRunning, !captureState.inFlight else { return }
+        let historyPanelIsKey = historyPanelClosing || panel?.isKeyWindow == true
+        if !captureState.needsBaseline, observedChangeCount == lastChangeCount {
+            // Keep the attribution window advancing even on unchanged copies.
+            _ = ClipboardIgnoredApps.shared.sourceSinceLastCheck(
+                declared: nil, remote: false, historyPanelIsKey: historyPanelIsKey,
+                historyPanelClosing: historyPanelClosing)
+            return
+        }
+        guard let generation = captureState.begin() else { return }
         // On start (including stop/start during a blocked read), establish a
         // fresh baseline before capturing. Old completions cannot consume it.
         let baseline = captureState.needsBaseline
@@ -710,7 +713,6 @@ final class ClipboardHistoryService: ObservableObject {
         // the keys: a copy made before it opened came from the app behind.
         // A closing panel counts as holding them, since the click outside
         // that closes it may already have taken them away.
-        let historyPanelIsKey = historyPanelClosing || panel?.isKeyWindow == true
         GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { isExpired
             -> (changeCount: Int, content: CapturedContent?, declaredSource: String?, remote: Bool)? in
             let changeCount = NSPasteboard.general.changeCount
