@@ -11,7 +11,6 @@ import Foundation
 /// behind.
 enum ScreenCaptureTool: String, CaseIterable {
     case screenshot
-    case recording
     case text
     case color
     case scrolling
@@ -25,7 +24,6 @@ enum ScreenCaptureTool: String, CaseIterable {
     var shortcutKey: String {
         switch self {
         case .screenshot: return "1"
-        case .recording: return "2"
         case .text: return "3"
         case .color: return "4"
         case .scrolling: return "5"
@@ -40,7 +38,6 @@ enum ScreenCaptureTool: String, CaseIterable {
     var feature: AppFeature {
         switch self {
         case .screenshot, .scrolling: return .screenshot
-        case .recording: return .screenRecorder
         case .text: return .screenOCR
         case .color: return .colorPicker
         }
@@ -68,9 +65,6 @@ enum ScreenCaptureTool: String, CaseIterable {
         case .scrolling:
             return DedicatedShortcut(role: .screenshotScrolling,
                                      enabledKey: DefaultsKey.screenshotScrollingShortcutEnabled)
-        case .recording:
-            return DedicatedShortcut(role: .screenRecorder,
-                                     enabledKey: DefaultsKey.recorderShortcutEnabled)
         case .text:
             return DedicatedShortcut(role: .screenOCR,
                                      enabledKey: DefaultsKey.screenOCRShortcutEnabled)
@@ -84,7 +78,6 @@ enum ScreenCaptureTool: String, CaseIterable {
         switch self {
         case .screenshot: return DefaultsKey.screenshotShowCaptureMenuOnShortcut
         case .scrolling: return DefaultsKey.screenshotScrollingShowCaptureMenuOnShortcut
-        case .recording: return DefaultsKey.recorderShowCaptureMenuOnShortcut
         case .text: return DefaultsKey.screenOCRShowCaptureMenuOnShortcut
         case .color: return DefaultsKey.colorPickerShowCaptureMenuOnShortcut
         }
@@ -94,33 +87,19 @@ enum ScreenCaptureTool: String, CaseIterable {
         !fromShortcut || (defaults.object(forKey: showCaptureMenuOnShortcutKey) as? Bool ?? true)
     }
 
-    /// A running recording blocks the capture menu, because picking recording
-    /// from it would stop the take. A shortcut that skips the menu can only
-    /// reach its own tool, so it may run on top of the recording.
-    func opensDuringRecording(fromShortcut: Bool, defaults: UserDefaults = .standard) -> Bool {
-        self != .recording && !showsCaptureMenu(fromShortcut: fromShortcut, defaults: defaults)
-    }
-
     var systemImageName: String {
         switch self {
         case .screenshot: return "camera.viewfinder"
         case .scrolling: return "rectangle.stack"
-        case .recording: return "record.circle"
         case .text: return "text.viewfinder"
         case .color: return "eyedropper"
         }
     }
 
-    /// Only the recorder writes sound, so its microphone and system-audio
-    /// choices are the only tool controls that belong under the chooser.
-    /// Every other mode leaves them out entirely, reserving no space for them.
-    var capturesAudio: Bool { self == .recording }
-
     func settingsTitle(_ strings: Strings, language: AppLanguage) -> String {
         switch self {
         case .screenshot: return FeatureStrings.screenshot(language).pageTitle
         case .scrolling: return FeatureStrings.screenshot(language).scrollingCaptureTitle
-        case .recording: return FeatureStrings.recorder(language).pageTitle
         case .text: return strings.ocrName
         case .color: return strings.colorPickerName
         }
@@ -167,9 +146,9 @@ enum ScreenshotSupport {
         UnifiedCapturePolicy(
             freeze: tool == .scrolling ? false : tool == .screenshot ? screenshotFreeze : true,
             includePointer: tool == .screenshot && screenshotIncludePointer,
-            hideVorssaintWindows: tool != .recording && screenshotHideVorssaintWindows,
-            keepsContentWindowsOut: tool == .recording || screenshotHideVorssaintWindows,
-            usesGeometry: tool == .recording || tool == .scrolling)
+            hideVorssaintWindows: screenshotHideVorssaintWindows,
+            keepsContentWindowsOut: screenshotHideVorssaintWindows,
+            usesGeometry: tool == .scrolling)
     }
 
     static func captureAvailabilityChanged(activeTools: [ScreenCaptureTool],
@@ -3054,7 +3033,7 @@ enum ScreenshotSupport {
 
         /// The same nine places the recorder's captions and pictures take:
         /// one grid to learn across both editors.
-        typealias Anchor = RecorderTextOverlay.Anchor
+        typealias Anchor = OverlayAnchor
 
         var kind: Kind
         var text: String

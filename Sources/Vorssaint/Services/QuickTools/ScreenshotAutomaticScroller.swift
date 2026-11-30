@@ -13,7 +13,7 @@ final class ScreenshotAutomaticScroller: ScreenshotScrollingCapture.AutomaticScr
     private let point: CGPoint
     private let step: Int32
 
-    init?(region: RecorderSupport.Region, hideVorssaintWindows: Bool,
+    init?(region: CaptureRegionSupport.Region, hideVorssaintWindows: Bool,
           protectedWindowIDs: Set<CGWindowID>) {
         guard let mainHeight = NSScreen.screens.first?.frame.maxY else { return nil }
         let point = CGPoint(x: region.anchorRect.midX, y: mainHeight - region.anchorRect.midY)

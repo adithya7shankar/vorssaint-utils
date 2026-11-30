@@ -53,7 +53,7 @@ final class ExtraBrightnessService: ObservableObject {
     /// no desktop and is never counted. Rebuilt with the windows, which must
     /// join before they first show. Nil when the symbols are missing: the
     /// windows then stay on every desktop as before.
-    private var overlaySpace: NotchOverlaySpace?
+    private var overlaySpace: OverlaySpace?
     private var metalDevice: MTLDevice?
     private var commandQueue: MTLCommandQueue?
     private var pollTimer: Timer?
@@ -347,7 +347,7 @@ final class ExtraBrightnessService: ObservableObject {
         overlayLayers = []
         triggerWindow?.orderOut(nil)
         overlaySpace?.close()
-        overlaySpace = NotchOverlaySpace()
+        overlaySpace = OverlaySpace()
 
         guard let device = MTLCreateSystemDefaultDevice(),
               let queue = device.makeCommandQueue() else { return }

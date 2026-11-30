@@ -215,7 +215,7 @@ struct PanelPortManagerView: View {
             return
         }
         DispatchQueue.main.async {
-            guard NSAlert.confirmAboveIsland(String(format: strings.terminateFormat, entry.processName),
+            guard NSAlert.confirmModal(String(format: strings.terminateFormat, entry.processName),
                                              message: String(format: strings.terminateMessageFormat, entry.port, entry.pid),
                                              action: force ? strings.forceKill : strings.kill, destructive: true,
                                              cancel: l10n.s.uninstallerCancel) else { return }

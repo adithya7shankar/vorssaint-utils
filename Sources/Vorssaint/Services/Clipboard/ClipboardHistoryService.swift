@@ -627,9 +627,7 @@ final class ClipboardHistoryService: ObservableObject {
                 }
                 self.hideHistoryWindow()
                 (NSApp.delegate as? AppDelegate)?.closePopover()
-                NotchService.shared.perform {
-                    ScreenshotService.shared.openEditor(with: capture)
-                }
+                ScreenshotService.shared.openEditor(with: capture)
             }
         }
     }
@@ -1258,7 +1256,6 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     func toggleHistoryWindow() {
-        if NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard(toggle: true) { return }
         if panel?.isVisible == true {
             hideHistoryWindow()
         } else {
@@ -1267,7 +1264,6 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     func showHistoryWindow(preferNotch: Bool = true) {
-        if preferNotch, NotchSupport.routesClipboardWindow(), NotchService.shared.showClipboard() { return }
         let panel = ensurePanel()
         rememberPasteTarget()
         refreshQuickLayout()

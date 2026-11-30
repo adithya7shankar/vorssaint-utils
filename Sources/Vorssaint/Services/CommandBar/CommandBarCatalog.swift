@@ -243,7 +243,6 @@ enum CommandBarCatalog {
         case .sound: return hub.groupSound
         case .energyDisplay: return hub.groupEnergyDisplay
         case .tools: return hub.groupTools
-        case .dynamicIsland: return FeatureStrings.notch(L10n.shared.language).title
         case .monitor: return hub.groupMonitor
         }
     }
@@ -369,19 +368,7 @@ enum CommandBarCatalog {
                     ? nil : .needsPermission,
                 run: { _ in afterBeat { ScreenshotService.shared.captureScrolling() } }))
         }
-        if AppFeature.screenRecorder.isAvailable {
-            let recorder = FeatureStrings.recorder(language)
-            let running = ScreenRecorderService.shared.isRecording
-            entries.append(CommandBarEntry(
-                id: "action.screenRecorder",
-                title: running ? recorder.stopButton : recorder.pageTitle,
-                subtitle: area(.screenRecorder, under: recorder.pageTitle),
-                icon: .symbol(running ? "stop.circle" : "record.circle"),
-                shortcut: roleShortcut(.screenRecorder),
-                trouble: Permissions.shared.screenRecording ? nil : .needsPermission,
-                run: { _ in afterBeat { ScreenRecorderService.shared.toggle() } }))
-        }
-        if AppFeature.screenshot.isAvailable || AppFeature.screenRecorder.isAvailable {
+        if AppFeature.screenshot.isAvailable {
             let recent = FeatureStrings.recentCaptures(language)
             entries.append(CommandBarEntry(
                 id: "action.recentCaptures",
@@ -585,9 +572,6 @@ enum CommandBarCatalog {
                     NSSound.beep()
                     return
                 }
-                // Dynamic Island shows the level itself, and a floating copy
-                // would sit right below it.
-                if NotchSupport.routes(.volume), NotchService.shared.showVolume(level) { return }
                 QuickToolHUD.show(icon: "speaker.wave.2",
                                   message: "\(FeatureStrings.commandBar(L10n.shared.language).volumeTitle) \(value)%")
             }))
@@ -818,19 +802,6 @@ enum CommandBarCatalog {
                     CommandBarService.shared.query = ""
                 }))
         }
-        let feedback = FeatureStrings.feedback(language)
-        entries.append(CommandBarEntry(
-            id: "action.feedback.bug",
-            title: feedback.commandBug,
-            subtitle: feedback.commandSubtitle,
-            icon: .symbol("ladybug"),
-            run: { _ in afterBeat { appDelegate()?.openFeedbackWindow(kind: .bug) } }))
-        entries.append(CommandBarEntry(
-            id: "action.feedback.feature",
-            title: feedback.commandFeature,
-            subtitle: feedback.commandSubtitle,
-            icon: .symbol("lightbulb"),
-            run: { _ in afterBeat { appDelegate()?.openFeedbackWindow(kind: .feature) } }))
         entries.append(CommandBarEntry(
             id: "action.restartApp",
             title: String(format: bar.restartAppFormat, AppInfo.name),
@@ -899,7 +870,7 @@ enum CommandBarCatalog {
     private static func settingsEntries(_ items: [SettingsSearchItem], language: AppLanguage,
                                         settingsTitle: String, actions: inout [CommandBarEntry],
                                         isAvailable: @escaping (AppFeature) -> Bool = { $0.isAvailable }) -> [CommandBarEntry] {
-        var rows = items.filter { item in
+        let rows = items.filter { item in
             guard FeatureVisibilitySupport.isPageVisible(item.destination.page, isAvailable: isAvailable)
             else { return false }
             if case .page = item.id { return true }
@@ -909,10 +880,6 @@ enum CommandBarCatalog {
         for item in rows {
             for group in item.terms where group.isVisible(isAvailable) && !group.titles.isEmpty {
                 let target = group.item(on: item)
-                if case .notch(let location) = target.id, labels[target.id] == nil {
-                    rows.append(SettingsSearchItem(id: target.id, destination: target.destination,
-                                                   title: location.title(language), icon: target.icon))
-                }
                 labels[target.id, default: []].append(contentsOf: group.titles)
             }
         }
@@ -935,11 +902,10 @@ enum CommandBarCatalog {
                 id = "settings.\(page)"
             case .feature(let feature): id = "settings.feature.\(feature.rawValue)"
             case .setting(let anchor): id = "settings.setting.\(anchor.rawValue)"
-            case .notch(let location): id = "settings.notch.\(location.id)"
             }
             return CommandBarEntry(
                 id: id, title: item.title,
-                subtitle: item.destination.notchLocation == nil ? settingsTitle : FeatureStrings.notch(language).title,
+                subtitle: settingsTitle,
                 keywords: keywords, icon: .symbol(item.icon),
                 run: { _ in
                     let routed = SettingsSearchSupport.route(for: item, isAvailable: isAvailable)

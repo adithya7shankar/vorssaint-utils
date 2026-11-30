@@ -58,8 +58,8 @@ struct CameraPreviewView: View {
                 .controlSize(.small)
             }
         case .unavailable:
-            statusMessage(icon: "video.slash", text: FeatureStrings.notchActivities(l10n.language).cameraUnavailable) {
-                Button(FeatureStrings.notchActivities(l10n.language).startCamera, action: service.retryCapture)
+            statusMessage(icon: "video.slash", text: CameraPreviewStatusStrings.localized(l10n.language).cameraUnavailable) {
+                Button(CameraPreviewStatusStrings.localized(l10n.language).startCamera, action: service.retryCapture)
                     .controlSize(.small)
             }
         case .noCamera:

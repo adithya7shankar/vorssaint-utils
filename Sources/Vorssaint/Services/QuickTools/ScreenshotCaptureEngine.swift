@@ -138,8 +138,7 @@ enum ScreenshotCaptureEngine {
         // hiding the app's ordinary windows. It leaves itself out while it is
         // the capture interface, so a selection's photograph, taken before
         // the island turns into the controls, shows it as people saw it.
-        let islandIDs = !keepsIslandOut && NotchSupport.isEnabled()
-            ? NotchService.shared.captureVisibleWindowIDs : []
+        let islandIDs: Set<CGWindowID> = []
         let excludedIDs = ScreenshotCapturePolicy.excludedWindowIDs(
             hideVorssaintWindows: hideVorssaintWindows,
             ownWindowIDs: ownWindowIDs,

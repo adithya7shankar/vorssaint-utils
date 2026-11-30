@@ -182,7 +182,7 @@ final class ProcessUsageService {
         let cancel = L10n.shared.s.uninstallerCancel
         if inNotch {
             DispatchQueue.main.async { [weak self] in
-                guard NSAlert.confirmAboveIsland(title, message: "", action: strings.forceKillButton,
+                guard NSAlert.confirmModal(title, message: "", action: strings.forceKillButton,
                                                  destructive: true, cancel: cancel) else { return }
                 self?.forceQuit(row, startedAt: startedAt)
             }

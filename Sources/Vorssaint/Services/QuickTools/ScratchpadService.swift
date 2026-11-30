@@ -88,10 +88,6 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     /// always lands the caret in the text.
     func toggle() {
         guard !modalInteractionActive else { return }
-        if NotchService.shared.showScratchpad(toggle: true) {
-            if isVisible { hide() }
-            return
-        }
         if isVisible, panel?.isKeyWindow == true {
             hide()
         } else {
@@ -103,10 +99,6 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     /// to the floating pad instead of routing it back into the island.
     func show(allowsIsland: Bool = true) {
         guard AppFeature.scratchpad.isAvailable, !modalInteractionActive else { return }
-        if allowsIsland, NotchService.shared.showScratchpad() {
-            if isVisible { hide() }
-            return
-        }
         if isVisible {
             focusText(requiresKeyWindow: false)
             return
@@ -413,20 +405,8 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
                 if sourceWindow.isVisible { sourceWindow.makeKey() }
             }
         }
-        if sourceWindow === NotchService.shared.presentationWindow {
-            // modalInteractionActive keeps the island's working surface
-            // while its independent dialog is up.
-            savePanel.level = NSWindow.Level(rawValue: sourceWindow.level.rawValue + 1)
-            // Like the sheet it replaces, it stays up while another app is active.
-            savePanel.hidesOnDeactivate = false
-            savePanel.begin(completionHandler: complete)
-            NSApp.activate(ignoringOtherApps: true)
-            // Activation alone can leave the nonactivating island holding focus.
-            savePanel.makeKeyAndOrderFront(nil)
-        } else {
-            NSApp.activate(ignoringOtherApps: true)
-            DispatchQueue.main.async { complete(savePanel.runModal()) }
-        }
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async { complete(savePanel.runModal()) }
     }
 
     // MARK: - Focus

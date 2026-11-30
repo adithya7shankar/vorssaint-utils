@@ -65,7 +65,12 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         case .peripheralBattery: return strings.monitorShowPeripheralBattery
         case .connectedDevices: return FeatureStrings.connectedDevices(L10n.shared.language).title
         case .power: return strings.monitorShowPowerLabel
-        case .fanSpeed: return FeatureStrings.fanControl(L10n.shared.language).menuBarTitle
+        case .fanSpeed:
+            switch L10n.shared.language {
+            case .ptBR: return "Velocidade das ventoinhas"
+            case .tr: return "Fan hızı"
+            default: return "Fan speed"
+            }
         }
     }
 
@@ -99,7 +104,7 @@ enum MenuBarMetric: String, CaseIterable, Identifiable {
         case .diskUsage, .diskActivity: return .monitorDisk
         case .connectedDevices: return .connectedDevices
         case .battery, .batteryTime, .batteryTemperature, .peripheralBattery, .power: return .monitorPower
-        case .fanSpeed: return .fanControl
+        case .fanSpeed: return .monitorCPU
         }
     }
 
@@ -589,7 +594,7 @@ enum MenuBarRenderer {
                                                 pressure: nil)])
                 }
             case .fanSpeed:
-                if let value = FanControlPolicy.menuBarValue(for: snapshot.fanSpeeds) {
+                if let value = FanTelemetry.menuBarValue(for: snapshot.fanSpeeds) {
                     let minimumValue = Array(repeating: "20000", count: snapshot.fanSpeeds.count)
                         .joined(separator: "/")
                     groups.append([.metricBlock(label: "RPM",
@@ -679,7 +684,7 @@ enum MenuBarRenderer {
             return 6       // symbol + " 99"
         case (_, .fanSpeed):
             let count = max(1, SystemMonitor.fanTelemetryCount)
-            return FanControlPolicy.menuBarWidthUnits(fanCount: count)
+            return FanTelemetry.menuBarWidthUnits(fanCount: count)
         }
     }
 
@@ -1148,8 +1153,8 @@ enum MenuBarRenderer {
 
     /// The island's low battery warning, which the menu bar reading shares.
     private static func batteryWarning(for power: PowerReading?) -> BatteryWarning {
-        NotchSupport.menuBarBatteryWarning(percent: power?.chargePercent,
-                                           externalConnected: power?.externalConnected ?? false)
+        BatteryWarningSupport.menuBarWarning(percent: power?.chargePercent,
+                                             externalConnected: power?.externalConnected ?? false)
     }
 
     static func nsColor(for warning: BatteryWarning) -> NSColor? {

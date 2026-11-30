@@ -124,7 +124,6 @@ enum SettingsBackup {
     /// changes the keys it supplies.
     static func apply(settings: [String: Any], replacingMissing: Bool = true,
                       in defaults: Foundation.UserDefaults = UserDefaults.standard) {
-        let localRecorderPresets = defaults.data(forKey: DefaultsKey.recorderEditorPresets)
         let localWatermark = defaults.string(forKey: DefaultsKey.screenshotWatermarkStyle)
         let localWatermarkPresets = defaults.string(forKey: DefaultsKey.screenshotWatermarkPresets)
         // A backup carries only the portable half of an exception list: the
@@ -155,10 +154,6 @@ enum SettingsBackup {
         }
         if replacingMissing, let shared = SettingsBackupSupport.sharedSwitcherPauseList(in: settings) {
             defaults.set(shared, forKey: DefaultsKey.switcherPreviewExcludedApps)
-        }
-        if let restored = settings[DefaultsKey.recorderEditorPresets] as? Data {
-            defaults.set(SettingsBackupSupport.preservingLocalPresetImages(
-                restored: restored, local: localRecorderPresets), forKey: DefaultsKey.recorderEditorPresets)
         }
         if replacingMissing || settings[DefaultsKey.screenshotWatermarkStyle] != nil {
             defaults.set(SettingsBackupSupport.restoredScreenshotWatermark(

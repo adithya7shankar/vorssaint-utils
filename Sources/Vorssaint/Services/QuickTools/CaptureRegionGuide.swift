@@ -12,7 +12,7 @@ final class CaptureRegionGuide {
 
     /// Callers show the guide before preparing their capture filter so its
     /// window can be excluded from the resulting image or video.
-    func show(for region: RecorderSupport.Region) {
+    func show(for region: CaptureRegionSupport.Region) {
         guard panel == nil,
               let screen = NSScreen.screens.first(where: { $0.displayID == region.displayID })
         else { return }

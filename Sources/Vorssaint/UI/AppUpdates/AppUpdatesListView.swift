@@ -234,7 +234,7 @@ struct AppUpdatesListView: View {
         // opens on its own just above it, like the island's alerts.
         guard !inNotch else {
             DispatchQueue.main.async {
-                guard panel.runAboveIsland() == .OK, let url = panel.url else { return }
+                guard panel.runModal() == .OK, let url = panel.url else { return }
                 updates.addExclusion(appAt: url)
             }
             return

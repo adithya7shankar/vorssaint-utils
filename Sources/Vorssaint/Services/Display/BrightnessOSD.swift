@@ -21,9 +21,6 @@ enum BrightnessOSD {
             }
             return
         }
-        if kind == .brightness, NotchSupport.routes(.brightness), NotchService.shared.showBrightness(level) {
-            return
-        }
         // A display mirroring another has no screen of its own; the overlay
         // goes on the screen the mirror set shares, in hardware or software.
         let sharedScreenID = CGDisplayPrimaryDisplay(displayID)

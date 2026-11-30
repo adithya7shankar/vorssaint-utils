@@ -10,7 +10,7 @@ protocol PanelOrderItem: RawRepresentable, CaseIterable, Hashable where RawValue
 /// stable identifiers persisted in the saved order and the collapsed set, so
 /// renaming a case would orphan a user's stored layout — keep them stable.
 enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
-    case keepAwake, brightness, mixer, system, network, disk, power, fanControl, utilities, controls,
+    case keepAwake, brightness, mixer, system, network, disk, power, utilities, controls,
          toggles, wallpaper
 
     var id: String { rawValue }
@@ -25,7 +25,6 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .network: return s.networkSection
         case .disk: return s.diskSection
         case .power: return s.powerSection
-        case .fanControl: return FeatureStrings.fanControl(L10n.shared.language).title
         case .utilities: return s.utilitiesSection
         case .controls: return s.quickControlsSection
         case .toggles: return FeatureStrings.quickToggles(L10n.shared.language).pageTitle
@@ -42,7 +41,6 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .network: return "network"
         case .disk: return "internaldrive"
         case .power: return "bolt.fill"
-        case .fanControl: return "fanblades.fill"
         case .utilities: return "wrench.and.screwdriver.fill"
         case .controls: return "switch.2"
         case .toggles: return "togglepower"
@@ -62,7 +60,6 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .network: return DefaultsKey.monitorShowNetwork
         case .disk: return DefaultsKey.monitorShowDisk
         case .power: return DefaultsKey.monitorShowPower
-        case .fanControl: return DefaultsKey.panelShowFanControl
         case .utilities: return DefaultsKey.panelShowUtilities
         case .controls: return DefaultsKey.panelShowControls
         case .toggles: return DefaultsKey.panelShowToggles
@@ -86,16 +83,15 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         case .network: return [.monitorNetwork]
         case .disk: return [.monitorDisk]
         case .power: return [.monitorPower]
-        case .fanControl: return [.fanControl]
         case .utilities: return [.quickLauncher, .cleaner, .homebrew, .appUpdates, .mediaTools,
                                  .clipboardHistory,
                                  .windowLayout, .uninstaller, .urlCleaner, .cleaningMode, .screenOCR,
-                                 .colorPicker, .screenshot, .screenRecorder,
+                                 .colorPicker, .screenshot,
                                  .cameraPreview, .scratchpad, .commandBar, .portManager]
         case .controls: return [.scrollInverter, .smoothScroll, .linearScroll, .focusFollowsMouse, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts, .switcher,
                                 .finderCutPaste, .autoQuit,
                                 .shelf, .windowMaximizer, .dockPreview, .keyboardDebounce, .dockClick, .spacesOrder,
-                                .middleClick, .textSnippets, .superKey, .radialMenu, .mouseClickDebounce, .notch]
+                                .middleClick, .textSnippets, .superKey, .radialMenu, .mouseClickDebounce]
         case .toggles: return [.quickToggles, .micMute, .quitApps]
         case .wallpaper: return [.wallpaper]
         }

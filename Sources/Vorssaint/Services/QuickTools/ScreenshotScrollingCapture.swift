@@ -71,7 +71,7 @@ enum ScreenshotScrollingCapture {
     private static let settleInterval: TimeInterval = 0.22
     private static let finishGraceInterval: TimeInterval = 0.85
 
-    static func capture(region: RecorderSupport.Region,
+    static func capture(region: CaptureRegionSupport.Region,
                         includePointer: Bool,
                         hideVorssaintWindows: Bool,
                         protectedWindowIDs: Set<CGWindowID>,
@@ -309,7 +309,7 @@ enum ScreenshotScrollingCapture {
 
     private static func completedByUser(slices: [CGImage],
                                         footerSlice: CGImage?,
-                                        region: RecorderSupport.Region,
+                                        region: CaptureRegionSupport.Region,
                                         hasUnmatchedContent: Bool) -> Result {
         guard hasUnmatchedContent else {
             return completed(slices: slices,
@@ -331,7 +331,7 @@ enum ScreenshotScrollingCapture {
 
     private static func completed(slices: [CGImage],
                                   footerSlice: CGImage?,
-                                  region: RecorderSupport.Region,
+                                  region: CaptureRegionSupport.Region,
                                   result: CompletedResult) -> Result {
         guard !Task.isCancelled else { return .cancelled }
         let completedSlices = footerSlice.map { slices + [$0] } ?? slices

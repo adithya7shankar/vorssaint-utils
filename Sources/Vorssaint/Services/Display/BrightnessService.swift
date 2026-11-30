@@ -121,7 +121,7 @@ final class BrightnessService: ObservableObject {
     }
 
     private func focusKeyDisplay(_ id: CGDirectDisplayID) {
-        guard BrightnessSupport.keyMovesFocus(islandOpen: NotchService.shared.expanded,
+        guard BrightnessSupport.keyMovesFocus(islandOpen: false,
                                               focused: focusedDisplayID, key: id) else { return }
         focusedDisplayID = id
     }
@@ -514,27 +514,11 @@ final class BrightnessService: ObservableObject {
         showKeyboardLightNotice(target)
     }
 
-    private func showKeyboardLightNotice(_ level: Float) {
-        guard NotchSupport.routes(.keyboardLight), SessionActivity.shared.isActive,
-              level.isFinite, (0...1).contains(level) else { return }
-        NotchService.shared.showKeyboardLight(Double(level))
-    }
+    /// Keyboard light notices were shown by the Dynamic Island, which this
+    /// build leaves out; the system keeps its own feedback.
+    private func showKeyboardLightNotice(_ level: Float) {}
 
-    /// Observe native keys without consuming them. A bounded, coalesced read
-    /// follows the system's own adjustment and never predicts a percentage.
-    private func scheduleKeyboardLightNotice() {
-        guard keyboardNoticeWork == nil, NotchSupport.routes(.keyboardLight),
-              SessionActivity.shared.isActive, keyboardLightBridge != nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.keyboardNoticeWork = nil
-            guard NotchSupport.routes(.keyboardLight), SessionActivity.shared.isActive else { return }
-            self.refreshKeyboardLight()
-            if let level = self.keyboardLightLevel { self.showKeyboardLightNotice(level) }
-        }
-        keyboardNoticeWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
-    }
+    private func scheduleKeyboardLightNotice() {}
 
     /// Read at the press, not from the last value this app wrote. Control
     /// Center and ambient-light changes can move the backlight between two
@@ -779,7 +763,7 @@ final class BrightnessService: ObservableObject {
                        showOSD: Bool = false, smooth: Bool = false, announces: Bool = true) {
         guard value.isFinite else { return }
         let clamped = min(max(value, 0), 1)
-        let shownInNotch = announces ? NotchService.shared.showBrightness(clamped) : false
+        let shownInNotch = false
         if let index = displays.firstIndex(where: { $0.id == id }),
            displays[index].brightness != clamped {
             displays[index].brightness = clamped
@@ -1307,10 +1291,9 @@ final class BrightnessService: ObservableObject {
         // when full screen hides it.
         let wantsBrightnessOSD = BrightnessSupport.overlayReplacesNative(
             overlayEnabled: defaults.bool(forKey: DefaultsKey.brightnessOSDEnabled),
-            islandRoutes: NotchSupport.routes(.brightness),
-            islandShowsNotices: NotchService.shared.acceptsSystemFeedback
-                && !NotchSupport.hidesNoticesUntilHover(in: defaults)) && brightnessOSDSupported
-        let wantsKeyboardLight = NotchSupport.routes(.keyboardLight) && keyboardLightBridge != nil
+            islandRoutes: false,
+            islandShowsNotices: false) && brightnessOSDSupported
+        let wantsKeyboardLight = false
         if !wantsKeyboardLight || !SessionActivity.shared.isActive {
             keyboardNoticeWork?.cancel(); keyboardNoticeWork = nil
         }
@@ -1832,8 +1815,8 @@ final class BrightnessService: ObservableObject {
         // This tap runs on the main thread, so every press asks the island
         // whether it shows notices right now.
         let wantsBrightnessOSD = BrightnessSupport.overlayReplacesNative(
-            overlayEnabled: showsOverlay, islandRoutes: NotchSupport.routes(.brightness),
-            islandShowsNotices: NotchService.shared.showsSystemFeedback)
+            overlayEnabled: showsOverlay, islandRoutes: false,
+            islandShowsNotices: false)
         let displayID: CGDirectDisplayID
         if followsPointer {
             let pointer = NSEvent.mouseLocation

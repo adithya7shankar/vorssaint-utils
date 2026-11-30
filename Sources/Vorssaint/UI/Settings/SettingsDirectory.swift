@@ -16,11 +16,10 @@ struct SettingsSearchState: Equatable {
     init(defaults: UserDefaults, hardware: Hardware) {
         self.hardware = hardware
         bars = defaults.string(forKey: DefaultsKey.menuBarMetricAppearance) == "bars"
-        batteryRest = defaults.string(forKey: DefaultsKey.notchIdleContent) == NotchIdleContent.battery.rawValue
-        capsule = defaults.string(forKey: DefaultsKey.notchSilhouette) != NotchSilhouette.notch.rawValue
-        customSize = defaults.string(forKey: DefaultsKey.notchSize) == NotchSize.custom.rawValue
-        minimalMascot = (NotchMascotStyle(rawValue: defaults.string(forKey: DefaultsKey.notchMascotStyle) ?? "")
-            ?? .minimal) == .minimal
+        batteryRest = false
+        capsule = false
+        customSize = false
+        minimalMascot = false
         groupsMinimizedWindows = (defaults.string(forKey: DefaultsKey.switcherMinimizedPlacement)
             ?? WindowSwitchMinimizedPlacement.normal.rawValue) != WindowSwitchMinimizedPlacement.normal.rawValue
         switches = Set([
@@ -44,8 +43,8 @@ struct SettingsSearchState: Equatable {
 extension SettingsSearchState {
     static var current: Self {
         Self(defaults: .standard, hardware: Hardware(
-            battery: PowerSampler.hasInternalBattery, notchedDisplay: NotchSupport.hasNotchedDisplay,
-            plainDisplay: NotchSupport.hasDisplayWithoutNotch, keyboardLight: BrightnessService.keyboardLightIsSupported,
+            battery: PowerSampler.hasInternalBattery, notchedDisplay: false,
+            plainDisplay: false, keyboardLight: BrightnessService.keyboardLightIsSupported,
             bluetoothSleep: BluetoothSleepService.isSupported,
             brightnessOSD: AppFeature.brightness.isAvailable && UserDefaults.standard.bool(forKey: DefaultsKey.brightnessControlEnabled)
                 && BrightnessService.shared.brightnessOSDSupported))
@@ -139,7 +138,7 @@ enum SettingsDirectory {
         }
         // The companion lives in the island, and its settings in a tab of the
         // island's page rather than a row of their own.
-        let islandPages: Set<SettingsSidebarItem.ID> = [.page(.notch)]
+        let islandPages: Set<SettingsSidebarItem.ID> = []
         let island = grouped.first(where: { $0.id == 4 })?.items.filter {
             islandPages.contains($0.id)
         } ?? []
@@ -156,7 +155,7 @@ enum SettingsDirectory {
         }
         let byGroup = SettingsSidebarSupport.featureGroupRows(
             windowsControls: rows(1), utilities: rows(4).filter {
-                !islandPages.contains($0.id) && $0.id != .page(.notchMascot)
+                !islandPages.contains($0.id)
             })
         let featured = [
             SettingsSidebarSection(id: 0, title: categories.essentials,
@@ -241,12 +240,6 @@ enum SettingsDirectory {
         let bluetooth = FeatureStrings.bluetoothSleep(language)
         let barStyle = FeatureStrings.menuBarAppearance(language)
         let previews = FeatureStrings.windowPreviewExclusions(language)
-        let notch = FeatureStrings.notch(language)
-        let notchEditor = FeatureStrings.notchEditor(language)
-        let notchMusic = FeatureStrings.notchMusicExtras(language)
-        let notchCalendar = FeatureStrings.notchCalendar(language)
-        let notchAgents = FeatureStrings.notchAgents(language)
-        let notchLowBattery = NotchLowBatteryStrings.localized(language)
         var liquidGlass: [String] = []
 #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
@@ -254,70 +247,12 @@ enum SettingsDirectory {
                            FeatureStrings.generalSettings(language).liquidGlassOtherWindows]
         }
 #endif
-        let mascot = FeatureStrings.notchMascot(language)
-        let activities = FeatureStrings.notchActivities(language)
-        let lockScreen = FeatureStrings.notchLockScreen(language)
-        let hover = state.on(DefaultsKey.notchOpenOnHover)
-        let hideFullscreen = state.on(DefaultsKey.notchHideInFullscreen)
-        let hoverDelay = hover || (hideFullscreen && state.on(DefaultsKey.notchHoverInFullscreen))
-        let batteryRest = state.hardware.battery && state.batteryRest
-        let tintedBattery = batteryRest && state.on(DefaultsKey.notchLowBatteryTint)
-        let islandTerms: [SettingsSearchTerms] = [
-            .init([notchEditor.layout, notch.size, notch.translucentBackground, notch.showOutline], notch: .layout),
-            .init([notch.width, notch.maximumHeight], notch: .layout, when: state.customSize),
-            .init([notch.cameraFit, notch.hideMenuBarGap, notch.width, notch.height],
-                  notch: .layout, when: state.hardware.notchedDisplay),
-            .init([notch.withoutNotch], notch: .layout, when: state.hardware.plainDisplay),
-            .init([notch.capsuleFit, notch.width, notch.height, notch.fromTop],
-                  notch: .layout, when: state.hardware.plainDisplay && state.capsule),
-            .init([activities.keepAwakeActivity], notch: .module(.controls)),
-            .init([notch.playingMusic, notchMusic.includeOtherPlayers, notchMusic.showVolume, notchMusic.preferredPlayer,
-                   notchMusic.enableLyrics, notchMusic.browserCovers, notchMusic.enableQueue, notchMusic.liveEqualizer,
-                   "music"], notch: .module(.music)),
-            .init([notchMusic.online], feature: .notchLyrics, notch: .module(.music), when: state.on(DefaultsKey.notchLyricsEnabled)),
-            .init([notchCalendar.countdown, notchCalendar.countdownLead, notchCalendar.timeLeft, notchCalendar.weekNumbers],
-                  feature: .notchCalendar, notch: .module(.calendar)),
-            .init([FeatureStrings.notchNotifications(language).hideSystemBanner], feature: .notchNotifications, notch: .module(.notifications)),
-            .init([activities.soundEnabled, activities.hideTimerCountdown], feature: .notchTimer, notch: .module(.timer)),
-            .init([notch.dragReveal], feature: .shelf, notch: .module(.files), when: state.on(DefaultsKey.notchShelf)),
-            .init([notch.clipboardActivity, "clipboard"], feature: .clipboardHistory, notch: .module(.clipboard)),
-            .init([FeatureStrings.notchClipboardSize(language).entrySize], feature: .clipboardHistory,
-                  notch: .module(.clipboard), when: state.on(DefaultsKey.notchClipboardWindow)),
-            .init(["camera"], feature: .cameraPreview, notch: .module(.camera)),
-            .init([notchAgents.title, "Claude", "Codex", "OpenCode", "GitHub Copilot", "AI", "tokens", notchAgents.resetsCard,
-                   notchAgents.limitsAs, notchAgents.limitFocus, notchAgents.liveActivity, notchAgents.finishAlert,
-                   notchAgents.limitAlert, notchAgents.budget, notchAgents.priceUpdates], feature: .notchAgents, notch: .module(.agents)),
-            .init([notchAgents.readout], feature: .notchAgents, notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsLiveActivity)),
-            .init([notchAgents.finishAfter], feature: .notchAgents, notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsFinishAlert)),
-            .init([notchAgents.limitAt], feature: .notchAgents, notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsLimitAlert)),
-            .init([FeatureStrings.claudeAccount(language).title], feature: .notchAgents,
-                  notch: .module(.agents), when: state.on(DefaultsKey.notchAgentsClaude)),
-            .init([notchEditor.activity, notchEditor.resting, notch.coverMenus, notchEditor.feedback, notch.inputSource,
-                   notch.newTrack, lockScreen.title, lockScreen.sounds, lockScreen.show], notch: .activity),
-            .init([notchLowBattery.title], feature: .monitorPower, notch: .activity, when: batteryRest),
-            .init([notchLowBattery.threshold, notchLowBattery.early, notchLowBattery.menuBar],
-                  feature: .monitorPower, notch: .activity, when: tintedBattery),
-            .init([notchLowBattery.earlyThreshold], feature: .monitorPower, notch: .activity,
-                  when: tintedBattery && state.on(DefaultsKey.notchLowBatteryEarly)),
-            .init([notchEditor.behavior, notchEditor.opening, s.quickToolShortcutToggle,
-                   FeatureStrings.notchGestures(language).title, notch.hapticFeedback, notchEditor.reopening,
-                   notchEditor.openActivity, notch.display, notch.hideInFullscreen, notchEditor.destinations,
-                   notch.panel, notch.tools, notch.files, notch.captures, notchEditor.privacy, notch.showInCaptures,
-                   notchEditor.hideMenuBarIcon], notch: .behavior),
-            .init([notchEditor.hiddenShowsActivity], notch: .behavior, when: hover && state.on(DefaultsKey.notchHideUntilHover)),
-            .init([notchEditor.activationTime], notch: .behavior, when: hoverDelay),
-            .init([notchEditor.closeTime], notch: .behavior, when: hoverDelay && state.on(DefaultsKey.notchHoverExpands)),
-            .init([notch.hoverInFullscreen], notch: .behavior, when: hideFullscreen),
-        ] + [AppFeature.screenshot, .screenRecorder, .screenOCR, .colorPicker].map {
-            SettingsSearchTerms([notch.captureActivity], feature: $0, notch: .module(.captures))
-        }
         return [
             (categories.essentials, [
                 SettingsDirectoryItem(page: .general, title: s.tabGeneral, icon: "gearshape",
                                        keywords: [s.launchAtLogin, s.languageLabel,
                                                   FeatureStrings.appearance(language).label,
-                                                  FeatureStrings.appearance(language).dark,
-                                                  FeatureStrings.feedback(language).sectionTitle] + liquidGlass,
+                                                  FeatureStrings.appearance(language).dark] + liquidGlass,
                                        // The first title of each feature places its sidebar row,
                                        // so these follow the sidebar's order.
                                        featureKeywords: [
@@ -381,7 +316,6 @@ enum SettingsDirectory {
                                        featureKeywords: [
                                         (.monitorMemory, [s.monitorMemoryPressureDot, s.monitorMemoryMetricLabel]),
                                         (.monitorNetwork, [FeatureStrings.monitorLayout(language).networkSpeedUnit]),
-                                        (.fanControl, [FeatureStrings.fanControl(language).menuBarTitle]),
                                        ], terms: [
                                         .init([s.monitorCombineTemperatures], when: !state.bars),
                                         .init([barStyle.customize, barStyle.normalColor, barStyle.mediumColor, barStyle.highColor,
@@ -515,9 +449,7 @@ enum SettingsDirectory {
                                        ]),
                 SettingsDirectoryItem(page: .shelf, title: s.shelfName, icon: "tray.full",
                                       keywords: [s.shelfEnable, s.shelfDropZoneToggle, s.shelfEdgeToggle,
-                                                 s.shelfClearOnClose, s.shelfShortcutFinderSelection,
-                                                 FeatureStrings.notch(language).title,
-                                                 FeatureStrings.notchEditor(language).separate]),
+                                                 s.shelfClearOnClose, s.shelfShortcutFinderSelection]),
                 SettingsDirectoryItem(page: .media, title: s.mediaName, icon: "photo.on.rectangle.angled",
                                       keywords: ["PDF", "GIF", "PNG", "JPEG", "convert", "resize", "watermark",
                                                  "rename", "profile", "fit", "fill", "crop",
@@ -551,18 +483,6 @@ enum SettingsDirectory {
                                       keywords: ["port", "ports", "listening", "socket", "PID", "kill port"]),
             ]),
             (categories.utilities, [
-                SettingsDirectoryItem(page: .notch,
-                                      title: notch.title,
-                                      icon: "macbook",
-                                      keywords: [notch.description, "notch"], terms: islandTerms),
-                SettingsDirectoryItem(page: .notchMascot, title: mascot.title,
-                                      icon: AppFeature.notchMascot.symbolName, keywords: mascot.searchKeywords,
-                                      terms: [
-                                        .init([mascot.shape], when: state.minimalMascot),
-                                        .init([mascot.side], when: state.hardware.notchedDisplay || !state.capsule),
-                                        .init([mascot.frequency], when: state.on(DefaultsKey.notchMascotVisits)),
-                                        .init([mascot.opensAs], feature: .commandBar, when: state.on(DefaultsKey.notchCommandBar)),
-                                      ]),
                 SettingsDirectoryItem(page: .commandBar,
                                       title: FeatureStrings.commandBar(language).pageTitle,
                                       icon: "command",
@@ -624,11 +544,8 @@ enum SettingsDirectory {
             (categories.app, [
                 SettingsDirectoryItem(page: .shortcuts, title: s.shortcutsPageTitle, icon: "command"),
                 SettingsDirectoryItem(page: .advanced, title: s.tabAdvanced, icon: "wrench.and.screwdriver"),
-                SettingsDirectoryItem(page: .about, title: s.tabAbout, icon: "info.circle",
-                                      keywords: [s.reviewIntro, s.reviewHighlights]),
+                SettingsDirectoryItem(page: .about, title: s.tabAbout, icon: "info.circle"),
                 SettingsDirectoryItem(page: .releaseNotes, title: s.tabReleaseNotes, icon: "sparkles"),
-                SettingsDirectoryItem(page: .support, title: s.tabSupport, icon: "heart.fill",
-                                      keywords: [s.donateButton, s.supportIntroStarButton]),
             ]),
         ]
     }

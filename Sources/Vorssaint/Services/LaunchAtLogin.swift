@@ -121,12 +121,9 @@ enum LaunchAtLogin {
     }
 
     private static var locationIsUnstable: Bool {
-        UpdateInstallerSupport.runsFromImmutableLocation(
-            appPath: Bundle.main.bundlePath,
-            volumeIsReadOnly: { path in
-                let values = try? URL(fileURLWithPath: path)
-                    .resourceValues(forKeys: [.volumeIsReadOnlyKey])
-                return values?.volumeIsReadOnly ?? true
-            })
+        // Translocated by Gatekeeper, or on a read-only volume (a mounted DMG).
+        Bundle.main.bundlePath.contains("/AppTranslocation/")
+            || ((try? URL(fileURLWithPath: Bundle.main.bundlePath)
+                .resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? true)
     }
 }

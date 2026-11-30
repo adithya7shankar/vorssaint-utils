@@ -427,10 +427,6 @@ final class WallpaperService: ObservableObject {
     // an inactive app's picker opens behind the front app's window, and the
     // island never activates the app, so the buttons seemed to do nothing
     private func bringForward(_ panel: NSOpenPanel, inNotch: Bool) {
-        // the island floats above ordinary windows; stand just above it there
-        if inNotch, let island = NotchService.shared.presentationWindow {
-            panel.level = NSWindow.Level(rawValue: island.level.rawValue + 1)
-        }
         NSApp.activate(ignoringOtherApps: true)
         // activation alone can leave the nonactivating island holding focus
         panel.makeKeyAndOrderFront(nil)

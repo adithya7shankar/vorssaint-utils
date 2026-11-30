@@ -768,7 +768,7 @@ struct PanelHomebrewView: View {
         // The dialog would hang from the island as a sheet; there it asks on its own.
         guard !inNotch else {
             DispatchQueue.main.async {
-                guard NSAlert.confirmAboveIsland(dialogTitle(for: action), message: confirmationBody(for: action),
+                guard NSAlert.confirmModal(dialogTitle(for: action), message: confirmationBody(for: action),
                                                  action: actionTitle(for: action), destructive: action.action == .uninstall,
                                                  cancel: l10n.s.uninstallerCancel) else { return }
                 run(action)

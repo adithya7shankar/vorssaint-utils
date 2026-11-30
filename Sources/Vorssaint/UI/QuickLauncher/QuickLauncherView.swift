@@ -11,7 +11,6 @@ struct QuickLauncherView: View {
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var keepAwake = KeepAwakeManager.shared
     @ObservedObject private var micMute = MicMuteService.shared
-    @ObservedObject private var recorder = ScreenRecorderService.shared
     @State private var hoveredItem: QuickLauncherItem?
     @State private var draggingItem: QuickLauncherItem?
     /// Mirrors launcher.editingOptionsItem: the service owns it so Esc can
@@ -25,7 +24,7 @@ struct QuickLauncherView: View {
     @AppStorage(DefaultsKey.clipboardHistoryLimit) private var clipboardLimit = 50
 
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: notchSize == nil ? 10 : 6), count: notchSize == nil ? QuickLauncherService.columns : NotchSupport.toolColumns)
+        Array(repeating: GridItem(.flexible(), spacing: notchSize == nil ? 10 : 6), count: QuickLauncherService.columns)
     }
 
     var body: some View {
@@ -57,19 +56,6 @@ struct QuickLauncherView: View {
         .frame(width: notchSize?.width ?? 420)
         .background { if notchSize == nil { HUDBackdrop(cornerRadius: 22, contrast: .high) } }
         .clipShape(RoundedRectangle(cornerRadius: notchSize == nil ? 22 : 0, style: .continuous))
-        .notchBand(leading: {
-            if notchSize != nil, let utility = launcher.activeUtility {
-                // The way back to the tools names the open one, as a detail's does.
-                NotchBandBackButton(title: title(for: utility), action: launcher.closeUtility)
-            }
-        }, trailing: {
-            if notchSize != nil, launcher.activeUtility == nil {
-                NotchIconButton(symbol: launcher.isEditing ? "checkmark" : "slider.horizontal.3",
-                                title: FeatureStrings.notch(l10n.language).customizeTools, selected: launcher.isEditing) {
-                    withAnimation(.easeOut(duration: 0.15)) { launcher.isEditing.toggle() }
-                }
-            }
-        })
         .onChange(of: features.revision, initial: true) { launcher.refreshAvailability() }
         .onChange(of: launcher.presentationID) { _, _ in
             hoveredItem = nil
@@ -204,33 +190,15 @@ struct QuickLauncherView: View {
         .accessibilityLabel(l10n.s.obBack)
     }
 
-    /// Inside the island the tiles fill the rows its height allows and run
-    /// sideways; editing keeps the grid, whose reorder targets need every
-    /// tile in view.
+    /// The tools grid; editing reorders it in place.
     @ViewBuilder private var grid: some View {
-        if let notchSize, !launcher.isEditing {
-            let rows = NotchLayout.railRows(count: launcher.visibleItems.count,
-                                            perRow: NotchLayout.railCapacity(width: notchSize.width, itemWidth: NotchLayout.toolWidth,
-                                                                             spacing: NotchLayout.toolSpacing),
-                                            rowHeight: NotchLayout.toolHeight, spacing: NotchLayout.toolSpacing, height: notchSize.height)
-            let titleInset = NotchLayout.toolTitleInset(count: launcher.visibleItems.count, rows: rows, width: notchSize.width)
-            NotchRail(items: launcher.visibleItems, rows: rows, itemWidth: NotchLayout.toolWidth, width: notchSize.width,
-                      spacing: NotchLayout.toolSpacing, leastSpacing: NotchLayout.toolLeastSpacing,
-                      rowSpacing: NotchLayout.toolSpacing,
-                      scrollTarget: launcher.keyboardIndex.flatMap { index in
-                          launcher.visibleItems.indices.contains(index) ? launcher.visibleItems[index].id : nil
-                      }) { item in
-                cell(item, titleInset: titleInset).frame(height: NotchLayout.toolHeight)
-            }
-        } else {
-            LazyVGrid(columns: columns, spacing: notchSize == nil ? 10 : 6) {
-                ForEach(launcher.visibleItems) { item in
-                    PanelReorderableItem(item: item,
-                                         isEnabled: launcher.isEditing,
-                                         order: launcher.itemOrderBinding,
-                                         dragging: $draggingItem) {
-                        cell(item)
-                    }
+        LazyVGrid(columns: columns, spacing: notchSize == nil ? 10 : 6) {
+            ForEach(launcher.visibleItems) { item in
+                PanelReorderableItem(item: item,
+                                     isEnabled: launcher.isEditing,
+                                     order: launcher.itemOrderBinding,
+                                     dragging: $draggingItem) {
+                    cell(item)
                 }
             }
         }
@@ -509,9 +477,6 @@ struct QuickLauncherView: View {
         case .uninstaller: return l10n.s.uninstallerName
         case .cleaner: return l10n.s.cleanerName
         case .screenshot: return FeatureStrings.screenshot(l10n.language).pageTitle
-        case .screenRecorder:
-            let strings = FeatureStrings.recorder(l10n.language)
-            return recorder.isRecording ? strings.stopButton : strings.pageTitle
         case .cameraPreview: return FeatureStrings.cameraPreview(l10n.language).pageTitle
         case .scratchpad: return FeatureStrings.scratchpad(l10n.language).pageTitle
         }
@@ -533,7 +498,6 @@ struct QuickLauncherView: View {
         case .uninstaller: return "trash"
         case .cleaner: return "sparkle"
         case .screenshot: return "camera.viewfinder"
-        case .screenRecorder: return recorder.isRecording ? "stop.circle" : "record.circle"
         case .cameraPreview: return "web.camera"
         case .scratchpad: return "note.text"
         }
@@ -543,7 +507,6 @@ struct QuickLauncherView: View {
         switch item {
         case .keepAwake: return keepAwake.isActive
         case .micMute: return micMute.isMuted
-        case .screenRecorder: return recorder.isRecording
         default: return false
         }
     }

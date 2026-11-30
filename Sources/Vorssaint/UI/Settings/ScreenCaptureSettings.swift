@@ -37,7 +37,7 @@ struct ScreenCaptureSettings: View {
                     }
                     ToolShortcutRows(tool: currentTool, keys: currentTool.dedicatedShortcut)
                         .id(currentTool)
-                    if AppFeature.screenshot.isAvailable || AppFeature.screenRecorder.isAvailable {
+                    if AppFeature.screenshot.isAvailable {
                         RecentCapturesShortcutRows()
                     }
                 } header: {
@@ -73,8 +73,6 @@ struct ScreenCaptureSettings: View {
             switch currentTool {
             case .screenshot, .scrolling:
                 ScreenshotCaptureSettings(tool: currentTool)
-            case .recording:
-                ScreenRecordingCaptureSettings()
             case .text:
                 ScreenTextCaptureSettings()
             case .color:
@@ -130,7 +128,6 @@ private extension SettingsSectionAnchor {
         switch self {
         case .screenshot: return .screenshot
         case .screenshotScrolling: return .scrolling
-        case .screenRecorder: return .recording
         case .screenOCR: return .text
         case .colorPicker: return .color
         default: return nil

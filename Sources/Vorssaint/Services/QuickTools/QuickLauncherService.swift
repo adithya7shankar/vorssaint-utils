@@ -12,7 +12,7 @@ enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
     // after Keep awake, by the owner's decision. Saved orders are untouched
     // (a case added later joins a saved order at the end).
     case keepAwake, cleaner, toggles, micMute, screenOCR, colorPicker, clipboard, windowLayout,
-         cleaning, homebrew, media, urlCleaner, uninstaller, screenshot, screenRecorder,
+         cleaning, homebrew, media, urlCleaner, uninstaller, screenshot,
          cameraPreview, scratchpad
 
     var id: String { rawValue }
@@ -35,7 +35,6 @@ enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
         case .urlCleaner: return .urlCleaner
         case .uninstaller: return .uninstaller
         case .screenshot: return .screenshot
-        case .screenRecorder: return .screenRecorder
         case .cameraPreview: return .cameraPreview
         case .scratchpad: return .scratchpad
         }
@@ -143,7 +142,6 @@ final class QuickLauncherService: ObservableObject {
     // MARK: - Presentation
 
     func toggle() {
-        if NotchService.shared.openQuickPanel(toggle: true) { return }
         if isVisible {
             hide()
         } else {
@@ -152,7 +150,6 @@ final class QuickLauncherService: ObservableObject {
     }
 
     func show() {
-        if NotchService.shared.openQuickPanel() { return }
         let panel = ensurePanel()
         prepareForPresentation()
         position(panel)
@@ -184,7 +181,6 @@ final class QuickLauncherService: ObservableObject {
     }
 
     func hide() {
-        if NotchService.shared.expanded, NotchService.shared.selected == .tools { NotchService.shared.collapse() }
         removeMonitors()
         isEditing = false
         editingOptionsItem = nil
@@ -200,9 +196,6 @@ final class QuickLauncherService: ObservableObject {
     /// (choosing a file in Media, for example), so Esc and the keyboard
     /// shortcuts keep working without an extra click.
     func refocusAfterModal() {
-        if NotchService.shared.expanded, NotchService.shared.selected == .tools {
-            NotchService.shared.presentationWindow?.makeKey(); return
-        }
         guard let panel, panel.isVisible else { return }
         panel.makeKey()
     }
@@ -285,23 +278,15 @@ final class QuickLauncherService: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 ScreenshotService.shared.capture()
             }
-        case .screenRecorder:
-            hide()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                ScreenRecorderService.shared.toggle()
-            }
         case .colorPicker:
             hide()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 ColorSamplerService.shared.pick()
             }
         case .cameraPreview:
-            let embedded = CameraPreviewService.shared.showInNotchIfEnabled()
             hide()
-            if !embedded {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    CameraPreviewService.shared.show()
-                }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                CameraPreviewService.shared.show()
             }
         case .scratchpad:
             hide()

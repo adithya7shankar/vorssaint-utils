@@ -8,8 +8,8 @@ import Foundation
 /// below and the unit tests can reason about pages without pulling UI in.
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
-    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot
-    case shortcuts, advanced, about, releaseNotes, support
+    case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager
+    case shortcuts, advanced, about, releaseNotes
 }
 
 /// Stable, non-localized identities for destinations inside shared Settings
@@ -48,7 +48,6 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case quitApps
     case screenshot
     case screenshotScrolling
-    case screenRecorder
     case colorPicker
     case screenOCR
     case micMute
@@ -58,7 +57,6 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case cleaningMode
     case soundOutputSwitcher
     case keyboardBrightnessShortcuts
-    case fanControl
     case monitorAlerts
     case windowMaximizer
 
@@ -78,44 +76,11 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
         case .quickLauncher, .quickToggles, .quitApps, .micMute, .cameraPreview, .wallpaper, .scratchpad,
              .cleaningMode:
             return .quickTools
-        case .screenshot, .screenshotScrolling, .screenRecorder, .colorPicker, .screenOCR:
+        case .screenshot, .screenshotScrolling, .colorPicker, .screenOCR:
             return .screenshot
         case .keyboardBrightnessShortcuts: return .shortcuts
-        case .fanControl, .monitorAlerts: return .monitor
+        case .monitorAlerts: return .monitor
         case .windowMaximizer: return .windowLayout
-        }
-    }
-}
-
-enum NotchSettingsLocation: Hashable {
-    case layout, activity, behavior
-    case module(NotchModule)
-
-    var tab: NotchSettingsTab {
-        switch self {
-        case .layout: return .layout
-        case .activity: return .activity
-        case .behavior: return .behavior
-        case .module: return .content
-        }
-    }
-
-    var id: String {
-        switch self {
-        case .layout: return "layout"
-        case .activity: return "activity"
-        case .behavior: return "behavior"
-        case .module(let module): return "content." + module.rawValue
-        }
-    }
-
-    func title(_ language: AppLanguage) -> String {
-        let editor = FeatureStrings.notchEditor(language)
-        switch self {
-        case .layout: return editor.layout
-        case .activity: return editor.activity
-        case .behavior: return editor.behavior
-        case .module(let module): return module.title(language)
         }
     }
 }
@@ -125,18 +90,10 @@ enum NotchSettingsLocation: Hashable {
 struct FeatureSettingsDestination: Hashable {
     let page: SettingsPage
     let sectionAnchor: SettingsSectionAnchor?
-    let notchLocation: NotchSettingsLocation?
 
     init(_ page: SettingsPage, sectionAnchor: SettingsSectionAnchor? = nil) {
         self.page = page
         self.sectionAnchor = sectionAnchor
-        self.notchLocation = nil
-    }
-
-    init(notch location: NotchSettingsLocation) {
-        page = .notch
-        sectionAnchor = nil
-        notchLocation = location
     }
 
     var hasValidSectionAnchor: Bool {
@@ -207,9 +164,6 @@ final class SettingsRouter: ObservableObject {
     /// One-shot hint for the Cleaner page's tool switcher, so a panel surface
     /// can land directly on a specific tool. Consumed and cleared on arrival.
     @Published var cleanerTool: String?
-    /// One-shot hint for the Dynamic Island page to show the companion's tab,
-    /// where its settings live. Consumed and cleared on arrival.
-    @Published var notchCompanion = false
 
     private var history = [HistoryEntry(destination: FeatureSettingsDestination(.general),
                                         sidebarFeature: nil)]
@@ -222,15 +176,6 @@ final class SettingsRouter: ObservableObject {
     /// history entry, for a fallback when the visited tool went away.
     func request(_ destination: FeatureSettingsDestination, targetFeature: AppFeature? = nil,
                  sidebarFeature: AppFeature? = nil, replacingVisit: Bool = false) {
-        // The companion's settings are a tab of the Dynamic Island page.
-        if destination.page == .notchMascot {
-            request(FeatureSettingsDestination(.notch), targetFeature: targetFeature,
-                    sidebarFeature: sidebarFeature, replacingVisit: replacingVisit)
-            notchCompanion = true
-            return
-        }
-        // Any other request, history included, drops a hint nobody took.
-        notchCompanion = false
         let requestID = UUID()
         let samePage = page == destination.page
         page = destination.page
@@ -417,29 +362,13 @@ extension AppFeature {
             return FeatureSettingsDestination(.quickTools, sectionAnchor: .cameraPreview)
         case .wallpaper:
             return FeatureSettingsDestination(.quickTools, sectionAnchor: .wallpaper)
-        case .notch: return FeatureSettingsDestination(.notch)
-        case .notchCalendar: return FeatureSettingsDestination(notch: .module(.calendar))
-        case .notchNotifications: return FeatureSettingsDestination(notch: .module(.notifications))
-        case .notchGestures: return FeatureSettingsDestination(notch: .behavior)
-        case .notchTimer: return FeatureSettingsDestination(notch: .module(.timer))
-        case .notchAccessories: return FeatureSettingsDestination(notch: .activity)
-        case .notchLyrics, .notchQueue, .notchLiveEqualizer:
-            return FeatureSettingsDestination(notch: .module(.music))
-        case .notchDownloads: return FeatureSettingsDestination(notch: .module(.downloads))
-        case .notchAgents: return FeatureSettingsDestination(notch: .module(.agents))
-        case .notchWatch: return FeatureSettingsDestination(notch: .module(.watch))
-        case .notchMascot: return FeatureSettingsDestination(.notchMascot)
         case .radialMenu: return FeatureSettingsDestination(.radialMenu)
         case .scratchpad:
             return FeatureSettingsDestination(.quickTools, sectionAnchor: .scratchpad)
         case .commandBar: return FeatureSettingsDestination(.commandBar)
-        case .screenRecorder:
-            return FeatureSettingsDestination(.screenshot, sectionAnchor: .screenRecorder)
 
         case .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower, .connectedDevices:
             return FeatureSettingsDestination(.monitor)
-        case .fanControl:
-            return FeatureSettingsDestination(.monitor, sectionAnchor: .fanControl)
         }
     }
 }
@@ -449,7 +378,7 @@ extension AppFeature {
 enum FeatureVisibilitySupport {
     static let monitorFeatures: [AppFeature] = [
         .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower,
-        .connectedDevices, .fanControl,
+        .connectedDevices,
     ]
 
     /// Features gating a page; empty means the page is part of the app and
@@ -481,12 +410,10 @@ enum FeatureVisibilitySupport {
         case .keyDebounce: return [.keyboardDebounce]
         case .superKey: return [.superKey]
         case .textSnippets: return [.textSnippets]
-        case .screenshot: return [.screenshot, .screenRecorder, .screenOCR, .colorPicker]
-        case .notch: return [.notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories, .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch, .notchMascot]
-        case .notchMascot: return [.notchMascot]
+        case .screenshot: return [.screenshot, .screenOCR, .colorPicker]
         case .radialMenu: return [.radialMenu]
         case .commandBar: return [.commandBar]
-        case .general, .features, .shortcuts, .advanced, .about, .releaseNotes, .support:
+        case .general, .features, .shortcuts, .advanced, .about, .releaseNotes:
             return []
         }
     }

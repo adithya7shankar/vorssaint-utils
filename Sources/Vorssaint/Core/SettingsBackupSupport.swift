@@ -64,7 +64,7 @@ enum SettingsBackupSupport {
     }
 
     private static func dynamicIslandKeys(in keys: Set<String>) -> Set<String> {
-        let availability = Set(AppFeature.features(in: .dynamicIsland).map(\.availabilityKey))
+        let availability = Set<String>()
         return keys.filter {
             $0.hasPrefix("notch") || $0 == DefaultsKey.panelControlNotch
                 || availability.contains($0)
@@ -247,7 +247,7 @@ enum SettingsBackupSupport {
     }
 
     static func portableSettings(_ settings: [String: Any]) -> [String: Any] {
-        let media = portableMediaSettings(portableNotchDisplay(settings))
+        let media = portableMediaSettings(settings)
         let exceptions = portableWindowLayoutIgnoredApps(portableMouseExceptions(media))
         return exportedAppVolumes(portableThumbnailPauseLists(exceptions))
     }
@@ -262,7 +262,7 @@ enum SettingsBackupSupport {
         else { return nil }
         let allowed = exportKeys()
         let filtered = settings.filter { allowed.contains($0.key) && valueLooksRight($0.key, $0.value) }
-        return portableNotchDisplay(portableThumbnailPauseLists(portableWindowLayoutIgnoredApps(
+        return (portableThumbnailPauseLists(portableWindowLayoutIgnoredApps(
             portableMouseExceptions(portableMediaSettings(filtered)))))
     }
 
@@ -279,16 +279,6 @@ enum SettingsBackupSupport {
             return Double(MixerRoutingSupport.gain(forVolume: position))
         }
         result.removeValue(forKey: DefaultsKey.appVolumesArePositions)
-        return result
-    }
-
-    /// A display mode this version does not offer, such as one kept by an
-    /// earlier development build, restores as the automatic choice.
-    private static func portableNotchDisplay(_ settings: [String: Any]) -> [String: Any] {
-        var result = settings
-        if let mode = result[DefaultsKey.notchDisplay] as? String, NotchDisplay(rawValue: mode) == nil {
-            result[DefaultsKey.notchDisplay] = NotchDisplay.automatic.rawValue
-        }
         return result
     }
 
@@ -332,9 +322,6 @@ enum SettingsBackupSupport {
             case DefaultsKey.textSnippets:
                 guard let data = value as? Data else { return false }
                 return (try? JSONDecoder().decode([TextSnippet].self, from: data)) != nil
-            case DefaultsKey.recorderEditorPresets:
-                guard let data = value as? Data else { return false }
-                return data.isEmpty || (try? JSONDecoder().decode([RecorderEditPreset].self, from: data)) != nil
             case DefaultsKey.appVolumes:
                 guard let levels = value as? [String: Any] else { return false }
                 let validUnit = settings[DefaultsKey.appVolumesArePositions].map(isBoolean) ?? true
@@ -498,15 +485,6 @@ enum SettingsBackupSupport {
             settings[DefaultsKey.screenshotWatermarkPresets] =
                 ScreenshotSupport.encodedWatermarkPresets(portable)
         }
-        // Preset pictures are private files on this Mac. A backup carries the
-        // visual settings, never authority to read a caller-supplied image path.
-        if let data = settings[DefaultsKey.recorderEditorPresets] as? Data,
-           var presets = try? JSONDecoder().decode([RecorderEditPreset].self, from: data) {
-            for index in presets.indices where presets[index].images?.isEmpty == false {
-                presets[index].images = nil
-            }
-            settings[DefaultsKey.recorderEditorPresets] = try? JSONEncoder().encode(presets)
-        }
         if let rawProfiles = settings[DefaultsKey.mediaImageProfiles] as? String {
             if let portableProfiles = MediaSupport.portableImageProfiles(rawProfiles) {
                 settings[DefaultsKey.mediaImageProfiles] = portableProfiles
@@ -547,20 +525,6 @@ enum SettingsBackupSupport {
             }
         return ScreenshotSupport.encodedWatermarkPresets(
             Array(text.suffix(ScreenshotSupport.backdropPresetLimit - pictures.count)) + pictures)
-    }
-
-    /// Restoring settings on the same Mac keeps the pictures already owned by
-    /// matching presets, just as mouse exceptions keep their local paths.
-    static func preservingLocalPresetImages(restored: Data, local: Data?) -> Data {
-        guard var presets = try? JSONDecoder().decode([RecorderEditPreset].self, from: restored),
-              let local,
-              let localPresets = try? JSONDecoder().decode([RecorderEditPreset].self, from: local)
-        else { return restored }
-        for index in presets.indices where presets[index].images == nil {
-            let id = presets[index].id
-            presets[index].images = localPresets.first { $0.id == id }?.images
-        }
-        return (try? JSONEncoder().encode(presets)) ?? restored
     }
 
     /// A backup is a file the user can hand around and edit, so a value has to

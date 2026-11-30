@@ -27,7 +27,7 @@ struct PanelClipboardView: View {
     private func confirmClearAboveIsland(_ ids: [UUID: Date]) {
         let text = text
         DispatchQueue.main.async {
-            guard NSAlert.confirmAboveIsland(String(format: text.clearRecentConfirmFormat, ids.count),
+            guard NSAlert.confirmModal(String(format: text.clearRecentConfirmFormat, ids.count),
                                              message: text.clearRecentConfirmMessage,
                                              action: text.clearRecent, destructive: true,
                                              cancel: text.cancel) else { return }

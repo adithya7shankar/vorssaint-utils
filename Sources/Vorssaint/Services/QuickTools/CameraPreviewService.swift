@@ -59,7 +59,7 @@ final class CameraPreviewService: ObservableObject {
                                                   storageKey: DefaultsKey.cameraPreviewShortcut)
         if !available {
             hide()
-        } else if !NotchCameraSupport.isEnabled() {
+        } else {
             hideEmbedded()
         }
     }
@@ -80,19 +80,6 @@ final class CameraPreviewService: ObservableObject {
             || permissionResolvedAt.map { Date().timeIntervalSince($0) < 1 } == true)
     }
 
-    /// The notch calls this only from its explicit camera button. Ownership
-    /// transfers from the floating mirror; the two never capture together.
-    func showEmbedded() {
-        let notch = NotchService.shared
-        guard SessionActivity.shared.isActive,
-            NotchCameraSupport.canPresent(expanded: notch.expanded, selected: notch.selected,
-            appPanel: notch.showingAppPanel, captureControls: notch.captureControls != nil),
-            !isEmbeddedPresented else { return }
-        hide()
-        isEmbeddedPresented = true
-        beginCapture()
-    }
-
     func hideEmbedded() {
         guard isEmbeddedPresented else { return }
         hide()
@@ -108,7 +95,6 @@ final class CameraPreviewService: ObservableObject {
 
     func show() {
         guard AppFeature.cameraPreview.isAvailable, SessionActivity.shared.isActive else { return }
-        if showInNotchIfEnabled() { return }
         guard !isVisible else { return }
         hideEmbedded()
         let panel = ensurePanel()
@@ -122,17 +108,6 @@ final class CameraPreviewService: ObservableObject {
             panel.animator().alphaValue = 1
         }
         beginCapture()
-    }
-
-    @discardableResult
-    func showInNotchIfEnabled() -> Bool {
-        guard SessionActivity.shared.isActive, NotchCameraSupport.isEnabled() else { return false }
-        let notch = NotchService.shared
-        notch.open(.camera)
-        guard NotchCameraSupport.canPresent(expanded: notch.expanded, selected: notch.selected,
-            appPanel: notch.showingAppPanel, captureControls: notch.captureControls != nil) else { return false }
-        showEmbedded()
-        return isEmbeddedPresented
     }
 
     func hide() {

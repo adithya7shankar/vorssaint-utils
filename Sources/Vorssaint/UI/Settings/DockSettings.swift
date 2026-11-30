@@ -143,7 +143,7 @@ struct DockSettings: View {
                         Toggle(l10n.s.dockPreviewOrderByCreation, isOn: $dockPreviewOrderByCreation).labelsHidden()
                     }
                 } label: {
-                    Text(FeatureStrings.recorder(l10n.language).moreOptions)
+                    Text(FeatureStrings.mouseClickDebounce(l10n.language).moreOptions)
                         .font(.subheadline.weight(.medium))
                 }
             }

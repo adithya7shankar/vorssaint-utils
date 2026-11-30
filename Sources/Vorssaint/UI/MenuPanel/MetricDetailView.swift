@@ -20,7 +20,7 @@ enum MetricDetailKind: String, Equatable, Identifiable {
         case .battery, .power:
             return .power
         case .fan:
-            return .fanControl
+            return .system
         }
     }
 

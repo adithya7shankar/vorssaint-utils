@@ -260,10 +260,6 @@ struct MixerSection: View {
     }
 
     private func setSystemOutputVolume(_ value: Double) {
-        if inNotch {
-            // The slider shows the level; the island's header need not repeat it.
-            NotchService.shared.noteOwnLevelAdjustment(.volume)
-        }
         // Both panels share the key queue, so a drag supersedes an older key.
         mixer.requestOutputAdjustment(volume: value)
     }
@@ -462,9 +458,7 @@ struct MixerSection: View {
                     icon: ResponsibleProcess.icon(for: app.ownerPid, pointSize: 32),
                     draggingID: $draggingAppID,
                     target: $dropTarget,
-                    dragChanged: { active in
-                        if inNotch { NotchService.shared.fileDragChanged(active, internalDrag: true) }
-                    },
+                    dragChanged: { _ in },
                     canMove: { source, target in
                         let ids = visibleApps.compactMap(\.persistenceID)
                         return ids.contains(source) && ids.contains(target)

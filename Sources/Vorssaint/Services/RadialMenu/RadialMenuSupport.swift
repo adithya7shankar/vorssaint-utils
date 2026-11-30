@@ -187,7 +187,6 @@ enum RadialMenuProfilePreset: String, CaseIterable, Identifiable {
                 RadialMenuItem(kind: .tool, payload: RadialMenuTool.screenshot.rawValue),
                 RadialMenuItem(kind: .tool, payload: RadialMenuTool.colorPicker.rawValue),
                 RadialMenuItem(kind: .tool, payload: RadialMenuTool.screenOCR.rawValue),
-                RadialMenuItem(kind: .tool, payload: RadialMenuTool.screenRecorder.rawValue),
                 RadialMenuItem(kind: .tool, payload: RadialMenuTool.micMute.rawValue),
                 RadialMenuItem(kind: .tool, payload: RadialMenuTool.scratchpad.rawValue),
             ]
@@ -347,7 +346,7 @@ private struct FailableRadialMenuItem: Decodable {
 /// Vorssaint tools a slice can trigger. Raw values persist inside the items
 /// blob; never rename them.
 enum RadialMenuTool: String, Codable, CaseIterable, Identifiable {
-    case screenshot, screenRecorder, colorPicker, screenOCR, micMute, clipboardHistory, quickLauncher,
+    case screenshot, colorPicker, screenOCR, micMute, clipboardHistory, quickLauncher,
          cameraPreview, scratchpad, shelf, cleaner, uninstaller, appUpdates, cleaningMode, keepAwake
 
     var id: String { rawValue }
@@ -355,7 +354,6 @@ enum RadialMenuTool: String, Codable, CaseIterable, Identifiable {
     var feature: AppFeature {
         switch self {
         case .screenshot: return .screenshot
-        case .screenRecorder: return .screenRecorder
         case .colorPicker: return .colorPicker
         case .screenOCR: return .screenOCR
         case .micMute: return .micMute

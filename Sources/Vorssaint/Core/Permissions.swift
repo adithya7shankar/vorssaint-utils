@@ -6,7 +6,6 @@ import ApplicationServices
 import AVFoundation
 import Combine
 import CoreGraphics
-import EventKit
 import UserNotifications
 
 /// Central place to check, request and watch the TCC permissions the app uses.
@@ -27,29 +26,12 @@ final class Permissions: ObservableObject {
     /// Camera access for the preview mirror. The status read is free, so it
     /// rides the same refresh() moments as the rest.
     @Published private(set) var camera: CameraPermissionState = .unknown
-    @Published private(set) var calendarAccess = EKEventStore.authorizationStatus(for: .event)
-    @Published private(set) var requestingCalendar = false
-    @Published private(set) var calendarRequestFailed = false
-    private var calendarPermissionResolution: TimeInterval?
-
-    var keepsCalendarPrompt: Bool {
-        NotchSupport.keepsPermissionSurface(requesting: requestingCalendar,
-                                            resolvedAt: calendarPermissionResolution,
-                                            now: ProcessInfo.processInfo.systemUptime)
-    }
-    /// Optional microphone access, used only while a recording that asked for
-    /// it is active.
-    @Published private(set) var microphone: MicrophonePermissionState = .unknown
 
     enum NotificationPermissionState {
         case granted, denied, undetermined, unknown
     }
 
     enum CameraPermissionState {
-        case granted, denied, undetermined, unknown
-    }
-
-    enum MicrophonePermissionState {
         case granted, denied, undetermined, unknown
     }
 
@@ -135,8 +117,6 @@ final class Permissions: ObservableObject {
         refreshActivePermissions()
         refreshNotificationPermission()
         refreshCameraPermission()
-        calendarAccess = EKEventStore.authorizationStatus(for: .event)
-        refreshMicrophonePermission()
         // Checking Full Disk Access means asking the system about protected
         // folders, and every refused answer costs time. Doing that where the
         // app is starting up holds back the menu bar icon, so it moves off
@@ -159,19 +139,6 @@ final class Permissions: ObservableObject {
         }
         DispatchQueue.main.async {
             if self.camera != state { self.camera = state }
-        }
-    }
-
-    private func refreshMicrophonePermission() {
-        let state: MicrophonePermissionState
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
-        case .authorized: state = .granted
-        case .denied, .restricted: state = .denied
-        case .notDetermined: state = .undetermined
-        @unknown default: state = .unknown
-        }
-        DispatchQueue.main.async {
-            if self.microphone != state { self.microphone = state }
         }
     }
 
@@ -344,49 +311,14 @@ final class Permissions: ObservableObject {
         }
     }
 
-    /// Reading calendar events requires full access even though the app never writes them.
-    func requestCalendar() {
-        guard !requestingCalendar else { return }
-        requestingCalendar = true
-        calendarRequestFailed = false
-        let store = EKEventStore()
-        store.requestFullAccessToEvents { [weak self, store] _, error in
-            _ = store
-            DispatchQueue.main.async {
-                self?.calendarPermissionResolution = ProcessInfo.processInfo.systemUptime
-                self?.requestingCalendar = false
-                let status = EKEventStore.authorizationStatus(for: .event)
-                self?.calendarRequestFailed = NotchCalendarSupport.requestFailed(status: status, hasError: error != nil)
-                self?.calendarAccess = status
-            }
-        }
-    }
-
-    func openCalendarSettings() {
-        open(pane: "Privacy_Calendars")
-    }
-
     func requestCamera() {
         AVCaptureDevice.requestAccess(for: .video) { [weak self] _ in
             DispatchQueue.main.async { self?.refresh() }
         }
     }
 
-    func requestMicrophone(completion: ((Bool) -> Void)? = nil) {
-        AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
-            DispatchQueue.main.async {
-                self?.microphone = granted ? .granted : .denied
-                completion?(granted)
-            }
-        }
-    }
-
     func openCameraSettings() {
         open(pane: "Privacy_Camera")
-    }
-
-    func openMicrophoneSettings() {
-        open(pane: "Privacy_Microphone")
     }
 
     func openNotificationSettings() {

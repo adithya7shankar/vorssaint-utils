@@ -20,7 +20,6 @@ struct GeneralSettings: View {
 
     private var text: GeneralSettingsStrings { FeatureStrings.generalSettings(l10n.language) }
     private var appearanceStrings: AppearanceStrings { FeatureStrings.appearance(l10n.language) }
-    private var feedbackStrings: FeedbackStrings { FeatureStrings.feedback(l10n.language) }
 
     var body: some View {
         ScrollView {
@@ -31,7 +30,6 @@ struct GeneralSettings: View {
                 if AppFeature.keepAwake.isAvailable {
                     shortcutCard
                 }
-                feedbackCard
             }
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
@@ -111,9 +109,6 @@ struct GeneralSettings: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle(text.liquidGlassOtherWindows, isOn: $appearance.liquidGlassEnabled)
                         .accessibilityLabel("\(appearanceStrings.liquidGlass), \(text.liquidGlassOtherWindows)")
-                    Toggle(FeatureStrings.notch(l10n.language).title,
-                           isOn: $appearance.notchLiquidGlassEnabled)
-                        .accessibilityLabel("\(appearanceStrings.liquidGlass), \(FeatureStrings.notch(l10n.language).title)")
                 }
                 .toggleStyle(TrailingSwitchToggleStyle())
                 .padding(.leading, settingsRowTextInset)
@@ -141,17 +136,6 @@ struct GeneralSettings: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .padding(.leading, settingsRowTextInset)
-            }
-        }
-    }
-
-    private var feedbackCard: some View {
-        SettingsCard {
-            SettingsRow(symbol: "bubble.left.and.text.bubble.right", title: feedbackStrings.sectionTitle,
-                        caption: feedbackStrings.sectionCaption) {
-                Button(feedbackStrings.openButton) {
-                    appDelegate()?.openFeedbackWindow()
-                }
             }
         }
     }

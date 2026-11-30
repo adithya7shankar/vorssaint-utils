@@ -37,7 +37,7 @@ final class RecentCaptureService: ObservableObject {
     }
 
     func syncWithPreferences() {
-        let available = AppFeature.screenshot.isAvailable || AppFeature.screenRecorder.isAvailable
+        let available = AppFeature.screenshot.isAvailable
         let enabled = available
             && UserDefaults.standard.bool(forKey: DefaultsKey.recentCapturesShortcutEnabled)
         let shortcut = GlobalShortcut.saved(for: DefaultsKey.recentCapturesShortcut,
@@ -59,7 +59,7 @@ final class RecentCaptureService: ObservableObject {
             DispatchQueue.main.async { [weak self] in self?.showHistoryWindow() }
             return
         }
-        guard AppFeature.screenshot.isAvailable || AppFeature.screenRecorder.isAvailable else {
+        guard AppFeature.screenshot.isAvailable else {
             return
         }
         let anchor = NSApp.keyWindow?.isVisible == true ? NSApp.keyWindow : nil

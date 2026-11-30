@@ -114,7 +114,7 @@ struct CommandBarSettings: View {
                     SecureInputRow()
                 }
                 DisclosureHeaderRow(isExpanded: $showsLayoutOptions) {
-                    Text(FeatureStrings.recorder(l10n.language).moreOptions)
+                    Text(FeatureStrings.mouseClickDebounce(l10n.language).moreOptions)
                     Spacer()
                 }
                 if showsLayoutOptions {
@@ -187,7 +187,7 @@ struct CommandBarSettings: View {
                     Label(text.filesAddFolder, systemImage: "plus")
                 }
                 DisclosureHeaderRow(isExpanded: $showsFileOptions) {
-                    Text(FeatureStrings.recorder(l10n.language).moreOptions)
+                    Text(FeatureStrings.mouseClickDebounce(l10n.language).moreOptions)
                     Spacer()
                 }
                 if showsFileOptions {

@@ -68,7 +68,6 @@ final class MenuPanelFocus: ObservableObject {
 struct MenuPanelView: View {
     var notchSize: CGSize? = nil
     @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var updates = UpdateService.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -88,7 +87,6 @@ struct MenuPanelView: View {
     @AppStorage(DefaultsKey.panelSectionOrder) private var sectionOrderRaw = ""
     @State private var navigableContentHeight: CGFloat = 0
     @State private var metricContentHeight: CGFloat = 0
-    @State private var updateBannerHeight: CGFloat = 0
     @State private var selectedSection: PanelSectionID = PanelLayout.order.first ?? .keepAwake
     @State private var selectedMetric: MetricDetailKind?
     @FocusState private var focusedSection: PanelSectionID?
@@ -131,11 +129,6 @@ struct MenuPanelView: View {
         }
         .onChange(of: monitorNeeds) { _, _ in
             syncMonitorSampling()
-        }
-        .onChange(of: updates.state) { _, state in
-            if !state.showsMenuPanelBanner {
-                updateBannerHeight = 0
-            }
         }
         .onChange(of: panelFocus.request) { _, request in
             applyFocus(request)
@@ -206,8 +199,6 @@ struct MenuPanelView: View {
 
     private var navigablePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            UpdateBanner()
-                .reportHeight($updateBannerHeight)
             header
             sectionNavigation
 
@@ -228,8 +219,6 @@ struct MenuPanelView: View {
 
     private var metricPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            UpdateBanner()
-                .reportHeight($updateBannerHeight)
             header
 
             if let selectedMetric {
@@ -284,10 +273,7 @@ struct MenuPanelView: View {
     }
 
     private var navigableChromeHeight: CGFloat {
-        let bannerHeight = updates.state.showsMenuPanelBanner
-            ? (max(updateBannerHeight, 48) + 12)
-            : 0
-        return 180 + bannerHeight
+        180
     }
 
     private var estimatedNavigableContentHeight: CGFloat {
@@ -299,7 +285,6 @@ struct MenuPanelView: View {
         case .network: return 190
         case .disk: return 360
         case .power: return 170
-        case .fanControl: return 220
         case .utilities: return 500
         case .controls: return 360
         case .toggles: return 420
@@ -337,12 +322,6 @@ struct MenuPanelView: View {
         case .network: if showNetwork { NetworkSection(collapsible: collapsible) }
         case .disk: if showDisk { DiskSection(collapsible: collapsible) }
         case .power: if showPower { PowerSection(collapsible: collapsible) }
-        case .fanControl:
-            // The popover retains its host after closing; detach the curve editor
-            // so cooling heartbeats cannot keep laying out an unseen panel.
-            if showFanControl, notchSize != nil || panelFocus.popoverIsVisible {
-                FanControlSection(collapsible: collapsible)
-            }
         case .utilities: UtilitiesSection(collapsible: collapsible, startCleaning: startCleaning)
         case .controls: QuickControlsSection(collapsible: collapsible)
         case .toggles: QuickTogglesSection(collapsible: collapsible)
@@ -525,18 +504,6 @@ private struct MenuPanelHeader: View {
                         .clipShape(Capsule())
 
                     Spacer()
-
-                    Button {
-                        appDelegate()?.openFeedbackWindow()
-                    } label: {
-                        Image(systemName: "bubble.left.and.text.bubble.right")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(4)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(FeatureStrings.feedback(l10n.language).openButton)
                 }
             }
         }
@@ -556,7 +523,7 @@ private enum UtilityPanelItem: String, PanelOrderItem, Identifiable {
     // are migrated once without disturbing the rest of the user's layout.
     case screenshot, quickLauncher, appUpdates, cleaner, homebrew, media, clipboard, windowLayout,
          uninstaller, cleanURL, cleaning, screenOCR, colorPicker, cameraPreview, scratchpad,
-         commandBar, screenRecorder, portManager
+         commandBar, portManager
 
     var id: String { rawValue }
 
@@ -577,7 +544,6 @@ private enum UtilityPanelItem: String, PanelOrderItem, Identifiable {
         case .screenOCR: return .screenOCR
         case .colorPicker: return .colorPicker
         case .screenshot: return .screenshot
-        case .screenRecorder: return .screenRecorder
         case .cameraPreview: return .cameraPreview
         case .scratchpad: return .scratchpad
         case .commandBar: return .commandBar
@@ -616,9 +582,7 @@ struct UtilitiesSection: View {
     @AppStorage(DefaultsKey.panelUtilityCameraPreview) private var showCameraPreview = true
     @AppStorage(DefaultsKey.panelUtilityScratchpad) private var showScratchpad = true
     @AppStorage(DefaultsKey.panelUtilityCommandBar) private var showCommandBar = true
-    @AppStorage(DefaultsKey.panelUtilityScreenRecorder) private var showScreenRecorder = true
     @AppStorage(DefaultsKey.panelUtilityPortManager) private var showPortManager = true
-    @ObservedObject private var recorder = ScreenRecorderService.shared
     @AppStorage(DefaultsKey.clipboardHistoryEnabled) private var clipboardEnabled = false
     @AppStorage(DefaultsKey.panelUtilityOrder) private var utilityOrderRaw = ""
     @State private var draggingItem: UtilityPanelItem?
@@ -780,7 +744,6 @@ struct UtilitiesSection: View {
         case .commandBar: return showCommandBar
         case .quickLauncher: return showQuickLauncher
         case .screenshot: return showScreenshot
-        case .screenRecorder: return showScreenRecorder
         case .portManager: return showPortManager
         }
     }
@@ -920,29 +883,6 @@ struct UtilitiesSection: View {
                                         ScreenshotService.shared.capture()
                                     }
                                 })
-        case .screenRecorder:
-            UtilityActionButton(title: screenRecorderTitle,
-                                caption: screenRecorderCaption,
-                                systemImage: recorder.isRecording ? "stop.circle" : "record.circle",
-                                isEditing: editing,
-                                showsDragHandle: true,
-                                visibility: $showScreenRecorder,
-                                needsAttention: !permissions.screenRecording,
-                                captionStaysVisible: recorder.isRecording,
-                                permissionButtonTitle: l10n.s.permissionRequest,
-                                permissionAction: permissions.screenRecording ? nil : grantScreenRecordingPermission,
-                                shortcutHint: shortcutHint(.screenRecorder),
-                                accessoryTitle: recorder.isRecording
-                                    ? nil
-                                    : FeatureStrings.recentCaptures(l10n.language).title,
-                                accessorySystemImage: "clock.arrow.circlepath",
-                                accessoryAction: recorder.isRecording ? nil : showRecentCaptures,
-                                action: {
-                                    appDelegate()?.closePopover()
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                        ScreenRecorderService.shared.toggle()
-                                    }
-                                })
         case .colorPicker:
             UtilityActionButton(title: l10n.s.colorPickerName,
                                 caption: l10n.s.colorPickerCaption,
@@ -1046,23 +986,6 @@ struct UtilitiesSection: View {
             : "\(l10n.s.permissionRequired): \(l10n.s.permissionScreenRecording)"
     }
 
-    /// While a recording runs the tile becomes the way to end it, so the
-    /// panel never shows an action the person cannot take.
-    private var screenRecorderTitle: String {
-        let strings = FeatureStrings.recorder(l10n.language)
-        return recorder.isRecording ? strings.stopButton : strings.pageTitle
-    }
-
-    private var screenRecorderCaption: String {
-        guard permissions.screenRecording else {
-            return "\(l10n.s.permissionRequired): \(l10n.s.permissionScreenRecording)"
-        }
-        let strings = FeatureStrings.recorder(l10n.language)
-        return recorder.isRecording
-            ? RecorderSupport.elapsedLabel(seconds: recorder.elapsedSeconds)
-            : strings.panelCaption
-    }
-
     private var screenshotCaption: String {
         permissions.screenRecording
             ? FeatureStrings.screenshot(l10n.language).panelCaption
@@ -1114,7 +1037,7 @@ struct UtilitiesSection: View {
 private enum ControlPanelItem: String, PanelOrderItem, Identifiable {
     case mouseScroll, smoothScroll, linearScroll, focusFollowsMouse, mouseAcceleration, mouseNavigation, switcher, cutPaste, autoQuit, shelf, windowMaximize, dockPreview, keyDebounce,
          dockClick, dockClickHide, dockClickCycle, middleClick, textSnippets, radialMenu, mouseButtonShortcuts, superKey,
-         mouseClickDebounce, notch, spacesOrder
+         mouseClickDebounce, spacesOrder
 
     var id: String { rawValue }
 
@@ -1138,7 +1061,6 @@ private enum ControlPanelItem: String, PanelOrderItem, Identifiable {
         case .dockClick, .dockClickHide, .dockClickCycle: return .dockClick
         case .middleClick: return .middleClick
         case .textSnippets: return .textSnippets
-        case .notch: return .notch
         case .spacesOrder: return .spacesOrder
         case .radialMenu: return .radialMenu
         case .mouseButtonShortcuts: return .mouseButtonShortcuts
@@ -1157,8 +1079,7 @@ private enum ControlCategory: String, CaseIterable, Identifiable {
 
     static func category(for item: ControlPanelItem) -> ControlCategory {
         switch item {
-        case .switcher, .dockPreview, .dockClick, .dockClickHide, .dockClickCycle, .windowMaximize, .autoQuit, .notch,
-             .spacesOrder:
+        case .switcher, .dockPreview, .dockClick, .dockClickHide, .dockClickCycle, .windowMaximize, .autoQuit, .spacesOrder:
             return .windows
         case .mouseScroll, .smoothScroll, .linearScroll, .focusFollowsMouse, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts, .middleClick, .keyDebounce,
              .textSnippets, .radialMenu, .superKey, .mouseClickDebounce:
@@ -1359,7 +1280,6 @@ struct QuickControlsSection: View {
         case .spacesOrder: return spacesOrderEnabled
         case .middleClick: return middleClickEnabled
         case .textSnippets: return textSnippetsEnabled
-        case .notch: return notchEnabled
         case .radialMenu: return radialMenuEnabled
         case .mouseButtonShortcuts: return mouseButtonShortcutsEnabled || spacesEnabled
         case .superKey: return superKeyEnabled
@@ -1440,7 +1360,6 @@ struct QuickControlsSection: View {
         case .spacesOrder: return showSpacesOrder
         case .middleClick: return showMiddleClick
         case .textSnippets: return showTextSnippets
-        case .notch: return showNotch
         case .radialMenu: return showRadialMenu
         case .mouseButtonShortcuts: return showMouseButtonShortcuts
         case .superKey: return showSuperKey
@@ -1742,23 +1661,6 @@ struct QuickControlsSection: View {
                 .onChange(of: textSnippetsEnabled) { _, enabled in
                     TextSnippetService.shared.syncWithPreferences()
                     requestAccessibilityIfNeeded(enabled)
-                }
-        case .notch:
-            let text = FeatureStrings.notch(l10n.language)
-            PanelToggleRow(title: text.title,
-                           caption: text.description,
-                           systemImage: "macbook",
-                           isOn: $notchEnabled,
-                           isEditing: editing,
-                           showsDragHandle: true,
-                           visibility: $showNotch,
-                           accessoryTitle: l10n.s.menuSettings,
-                           accessoryAction: {
-                               SettingsRouter.shared.page = .notch
-                               appDelegate()?.openSettingsWindow()
-                           })
-                .onChange(of: notchEnabled) { _, _ in
-                    NotchService.shared.syncWithPreferences()
                 }
         case .radialMenu:
             let radialStrings = FeatureStrings.radialMenu(l10n.language)
@@ -2608,102 +2510,6 @@ private extension View {
                 height.wrappedValue = value
             }
         }
-    }
-}
-
-private extension UpdateService.State {
-    var showsMenuPanelBanner: Bool {
-        switch self {
-        case .available, .downloading, .installing:
-            return true
-        default:
-            return false
-        }
-    }
-}
-
-// MARK: - Update banner
-
-/// Discreet "update available" row shown above everything when a newer release
-/// is found. Tapping it installs the update (which quits and relaunches).
-struct UpdateBanner: View {
-    @ObservedObject private var l10n = L10n.shared
-    @ObservedObject private var updates = UpdateService.shared
-
-    var body: some View {
-        switch updates.state {
-        case let .available(version):
-            let isBeta = UpdateServiceSupport.SemanticVersion(raw: version)?.isPrerelease ?? false
-            let tintColor: Color = isBeta ? .orange : .accentColor
-
-            Button {
-                appDelegate()?.showUpdatePreview()
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.white)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(l10n.s.updateBannerTitle)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                        // The title above already says an update is waiting,
-                        // so this line carries the version instead of saying
-                        // the same words a second time.
-                        Text("\(l10n.s.versionPrefix) \(version)")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.white.opacity(0.85))
-                    }
-                    Spacer()
-                    Text(l10n.s.updateBannerAction)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(tintColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(.white))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(tintColor)
-                )
-            }
-            .buttonStyle(.plain)
-        case let .downloading(progress):
-            progressRow(l10n.s.updateDownloading, fraction: progress)
-        case .installing:
-            progressRow(l10n.s.updateInstalling)
-        default:
-            EmptyView()
-        }
-    }
-
-    /// With a known fraction the row shows a real bar and percentage; while
-    /// the size is unknown (or for the install step) it keeps the spinner.
-    private func progressRow(_ text: String, fraction: Double? = nil) -> some View {
-        HStack(spacing: 8) {
-            if fraction == nil {
-                ProgressView().controlSize(.small)
-            }
-            Text(text).font(.system(size: 11.5, weight: .medium))
-            if let fraction {
-                ProgressView(value: fraction)
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity)
-                Text("\(Int(fraction * 100))%")
-                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            } else {
-                Spacer()
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(0.06))
-        )
     }
 }
 

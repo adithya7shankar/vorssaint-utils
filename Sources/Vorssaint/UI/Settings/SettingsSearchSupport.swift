@@ -7,14 +7,11 @@ import Foundation
 struct SettingsSearchTerms {
     let titles: [String]
     let feature: AppFeature?
-    let notch: NotchSettingsLocation?
     let shown: Bool
 
-    init(_ titles: [String], feature: AppFeature? = nil, notch: NotchSettingsLocation? = nil,
-         when shown: Bool = true) {
+    init(_ titles: [String], feature: AppFeature? = nil, when shown: Bool = true) {
         self.titles = titles
         self.feature = feature
-        self.notch = notch
         self.shown = shown
     }
 
@@ -24,15 +21,6 @@ struct SettingsSearchTerms {
 
     /// A feature can gate a control on another page, such as General's shortcut.
     func item(on parent: SettingsSearchItem) -> SettingsSearchItem {
-        if let notch {
-            let destination = FeatureSettingsDestination(notch: notch)
-            if let feature, feature.settingsDestination == destination {
-                return SettingsSearchItem(id: .feature(feature), destination: destination,
-                                          title: parent.title, icon: feature.symbolName, feature: feature)
-            }
-            return SettingsSearchItem(id: .notch(notch), destination: destination,
-                                      title: parent.title, icon: parent.icon, feature: feature)
-        }
         if case .page(let page) = parent.id, page != .features, let feature,
            feature.settingsDestination.page == page, feature != parent.feature {
             return SettingsSearchItem(id: .feature(feature), destination: feature.settingsDestination,
@@ -49,7 +37,6 @@ struct SettingsSearchItem: Identifiable {
         case page(SettingsPage)
         case feature(AppFeature)
         case setting(SettingsSectionAnchor)
-        case notch(NotchSettingsLocation)
     }
 
     let id: ID
@@ -376,7 +363,6 @@ enum SettingsSearchSupport {
                                               language: AppLanguage)
         -> [(feature: AppFeature, titles: [String])] {
         let screenshot = FeatureStrings.screenshot(language)
-        let recorder = FeatureStrings.recorder(language)
         return [
             (.screenshot, [screenshot.pageTitle, screenshot.freezeToggle,
                            screenshot.highlightWindowsToggle, screenshot.highlightWindowsCaption,
@@ -387,9 +373,6 @@ enum SettingsSearchSupport {
                            screenshot.copyImageOnlyToggle,
                            screenshot.pinButton, screenshot.toolPixelate, screenshot.toolBlur,
                            screenshot.toolArrow, screenshot.addToShelfToggle]),
-            (.screenRecorder, [recorder.pageTitle, recorder.startButton,
-                               recorder.systemAudioToggle, recorder.microphoneToggle,
-                               recorder.qualityLabel, recorder.frameRateLabel]),
             (.screenOCR, [strings.ocrName, strings.ocrRemoveLineBreaksToggle, strings.ocrQRToggle]),
             (.colorPicker, [strings.colorPickerName, strings.colorPickerFormatLabel]),
         ]

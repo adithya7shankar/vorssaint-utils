@@ -36,8 +36,8 @@ final class ScreenshotSelectionController {
 
     enum Outcome {
         case captured(Capture)
-        case region(RecorderSupport.Region)
-        case scrollingRegion(RecorderSupport.Region)
+        case region(CaptureRegionSupport.Region)
+        case scrollingRegion(CaptureRegionSupport.Region)
         case color(NSColor)
         case cancelled
         case failed
@@ -206,8 +206,7 @@ final class ScreenshotSelectionController {
             freeze: freeze,
             includePointer: includePointer,
             hideVorssaintWindows: hideVorssaintWindows,
-            keepsContentWindowsOut: hideVorssaintWindows
-                || screenCaptureOptions?.selectedTool == .recording,
+            keepsContentWindowsOut: hideVorssaintWindows,
             usesGeometry: mode == .geometry)
         defaults.set(Double(loupeZoom), forKey: DefaultsKey.screenshotLoupeLastZoom)
     }
@@ -216,7 +215,7 @@ final class ScreenshotSelectionController {
 
     private var activeMode: Mode {
         switch activeTool {
-        case .recording, .scrolling: return .geometry
+        case .scrolling: return .geometry
         case .color: return .color
         case .screenshot, .text: return .image
         case .none: return baseMode
@@ -420,17 +419,7 @@ final class ScreenshotSelectionController {
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             guard let self else { return event }
-            let inNotch = self.screenCaptureOptions?.controlsInNotch == true
-                && event.window === NotchService.shared.presentationWindow
-            guard event.window is ScreenshotOverlayPanel || inNotch else { return event }
-            if inNotch {
-                guard event.window?.attachedSheet == nil, !(event.window?.firstResponder is NSText),
-                      !ShortcutCapture.isCapturing else { return event }
-                let movesSelection = event.keyCode == UInt16(kVK_Space)
-                    && (self.spaceIsDown || self.panelUnderMouse()?.overlayView.isDragging == true)
-                if self.screenCaptureOptions?.hasFocusedControl == true,
-                   event.keyCode != UInt16(kVK_Escape), !movesSelection { return event }
-            }
+            guard event.window is ScreenshotOverlayPanel else { return event }
             if event.type == .keyUp {
                 guard event.keyCode == UInt16(kVK_Space), self.spaceIsDown else { return event }
                 self.spaceIsDown = false
@@ -645,18 +634,18 @@ final class ScreenshotSelectionController {
     /// so what gets recorded and what the person was shown never disagree.
     private func region(fromView viewRect: CGRect,
                         on panel: ScreenshotOverlayPanel,
-                        windowID: CGWindowID?) -> RecorderSupport.Region {
+                        windowID: CGWindowID?) -> CaptureRegionSupport.Region {
         let displayPixels = CGRect(origin: .zero, size: panel.pixelSize)
         let raw = ScreenshotSupport.imagePixelRect(fromView: viewRect,
                                                    viewSize: panel.screenFrame.size,
                                                    imageSize: panel.pixelSize)
-        let snapped = RecorderSupport.snappedPixelRect(raw, in: displayPixels)
+        let snapped = CaptureRegionSupport.snappedPixelRect(raw, in: displayPixels)
         let scale = panel.pixelScale > 0 ? panel.pixelScale : 1
         let snappedView = CGRect(x: snapped.origin.x / scale,
                                  y: snapped.origin.y / scale,
                                  width: snapped.width / scale,
                                  height: snapped.height / scale)
-        return RecorderSupport.Region(
+        return CaptureRegionSupport.Region(
             displayID: panel.displayID,
             windowID: windowID,
             pixelRect: snapped,
@@ -2026,10 +2015,6 @@ private struct UnifiedCaptureGuideContent: View {
                     escapeHint
                 }
             }
-            RecorderSelectionAudioControls(options: options.recorderAudio)
-                .opacity(options.selectedTool == .recording ? 1 : 0)
-                .allowsHitTesting(options.selectedTool == .recording)
-                .accessibilityHidden(options.selectedTool != .recording)
         }
     }
 
@@ -2168,9 +2153,6 @@ private struct UnifiedCaptureGuideContent: View {
             return base + "  ·  " + strings.scrollingCaptureHintOff
         case .scrolling:
             return strings.scrollingCaptureSelectionHint + "  ·  " + strings.hintClick
-        case .recording:
-            return FeatureStrings.recorder(l10n.language).selectionPurpose
-                + "  ·  " + strings.hintDrag + "  ·  " + strings.hintClick
         case .text:
             return l10n.s.ocrCaption
         case .color:
@@ -2195,34 +2177,5 @@ private struct CaptureKeyHint: View {
         .frame(height: 26)
         .background(Color.primary.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-    }
-}
-
-private struct RecorderSelectionAudioControls: View {
-    @ObservedObject var options: RecorderSelectionAudioOptions
-    @ObservedObject private var l10n = L10n.shared
-
-    private var strings: RecorderFeatureStrings { FeatureStrings.recorder(l10n.language) }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Toggle(isOn: $options.systemAudio) {
-                Label(strings.systemAudioTrackLabel, systemImage: "speaker.wave.2.fill")
-            }
-            Toggle(isOn: $options.microphone) {
-                Label(strings.microphoneTrackLabel, systemImage: "mic.fill")
-            }
-        }
-        .toggleStyle(.button)
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .padding(4)
-        .background(CaptureChromeBackdrop(material: .regularMaterial,
-                                          shape: Capsule(style: .continuous)))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
     }
 }

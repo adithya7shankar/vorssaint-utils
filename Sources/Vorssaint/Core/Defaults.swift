@@ -1019,88 +1019,6 @@ enum DefaultsKey {
     static func featureAvailable(_ id: String) -> String { "featureAvailable.\(id)" }
 }
 
-/// Bump `currentFeatureSet` when first-run feature defaults need a quiet marker.
-enum OnboardingInfo {
-    // 2: system monitor, configurable panel and menu bar metrics.
-    // 3: app languages and support settings.
-    // 4: navigable menu panel sections.
-    static let currentFeatureSet = 4
-}
-
-/// The one-time tour of this release's headline feature, shown after updating.
-enum UpdateHighlightsInfo {
-    // Keep this marker unchanged for every stable patch in the 3.4 series.
-    static let releaseVersion = "3.4.0"
-    static let betaSeenVersion = "3.4.0-beta.1"
-
-    static func matchesRelease(_ appVersion: String) -> Bool {
-        guard let version = UpdateServiceSupport.SemanticVersion(raw: appVersion),
-              let release = UpdateServiceSupport.SemanticVersion(raw: releaseVersion),
-              (version.major, version.minor) == (release.major, release.minor),
-              version.patch >= release.patch else { return false }
-        if version.prerelease.isEmpty { return true }
-        guard version.patch == release.patch, (2...3).contains(version.prerelease.count), version.prerelease[0].description == "beta",
-              let number = Int(version.prerelease[1].description) else { return false }
-        if version.prerelease.count == 3 {
-            guard case let .numeric(hotfix) = version.prerelease[2], hotfix >= 0 else { return false }
-        }
-        return number >= 1
-    }
-
-    static func shouldShow(appVersion: String, lastSeenVersion: String?) -> Bool {
-        guard let marker = seenVersion(for: appVersion) else { return false }
-        return lastSeenVersion != marker
-    }
-
-    static func seenVersion(for appVersion: String) -> String? {
-        guard matchesRelease(appVersion),
-              let version = UpdateServiceSupport.SemanticVersion(raw: appVersion) else { return nil }
-        return version.prerelease.isEmpty ? releaseVersion : betaSeenVersion
-    }
-}
-
-/// A single invitation for existing Dynamic Island users to turn on display
-/// controls after updating. "pending" survives a launch interrupted before
-/// the invitation can be shown; "handled" prevents future updates replaying it.
-enum BrightnessUpdatePromptInfo {
-    static let pending = "pending"
-    static let handled = "handled"
-
-    static func isUpgrade(appVersion: String, previousVersion: String?) -> Bool {
-        guard let previousVersion,
-              let previous = UpdateServiceSupport.SemanticVersion(raw: previousVersion),
-              let current = UpdateServiceSupport.SemanticVersion(raw: appVersion) else { return false }
-        return current > previous
-    }
-
-    static func needsSetup(notchAvailable: Bool, brightnessAvailable: Bool,
-                           notchEnabled: Bool, notchBrightness: Bool, brightnessEnabled: Bool) -> Bool {
-        notchAvailable && brightnessAvailable && notchEnabled && notchBrightness && !brightnessEnabled
-    }
-}
-
-enum SupportUpdateIntroInfo {
-    /// The stable release that gets this invitation, and the patches after it,
-    /// which share one completion marker. The next stable update also includes
-    /// people who completed the previous invitation.
-    static let releaseVersion = "3.4.4"
-
-    // Older beta onboarding wrote the release version before this screen was
-    // available. A distinct completion marker keeps those upgraders eligible.
-    static let seenVersion = "3.4.4-support"
-
-    static func matchesRelease(_ appVersion: String) -> Bool {
-        guard let version = UpdateServiceSupport.SemanticVersion(raw: appVersion),
-              let release = UpdateServiceSupport.SemanticVersion(raw: releaseVersion) else { return false }
-        return (version.major, version.minor) == (release.major, release.minor)
-            && version.patch >= release.patch && version.prerelease.isEmpty
-    }
-
-    static func shouldShow(appVersion: String, lastSeenVersion: String?) -> Bool {
-        matchesRelease(appVersion) && lastSeenVersion != seenVersion
-    }
-}
-
 enum KeepAwakeIconTint: String, CaseIterable, Identifiable {
     case orange, green, blue, purple, pink, none
 
@@ -1480,16 +1398,11 @@ enum Defaults {
         DefaultsKey.notchIncludeOtherPlayers: true,
         DefaultsKey.notchMusicShowVolume: false,
         DefaultsKey.notchPreferredPlayer: "",
-        DefaultsKey.notchIdleContent: NotchIdleContent.music.rawValue,
-        DefaultsKey.notchHiddenControls: NotchControlItem.defaultHidden,
         DefaultsKey.notchScratchpadControlHidden: false,
         DefaultsKey.notchKeyboardLightControlHidden: false,
         DefaultsKey.notchControlOrder: "",
-        DefaultsKey.notchSize: NotchSize.spacious.rawValue,
         DefaultsKey.notchOutlineEnabled: false,
         DefaultsKey.notchHideMenuBarGap: false,
-        DefaultsKey.notchCustomWidth: NotchSize.defaultWidth,
-        DefaultsKey.notchCustomHeight: NotchSize.defaultHeight,
         DefaultsKey.notchCameraFitWidth: 0.0,
         DefaultsKey.notchCameraFitHeight: 0.0,
         DefaultsKey.notchHapticFeedback: true,
@@ -1508,7 +1421,6 @@ enum Defaults {
         DefaultsKey.notchNotificationsEnabled: true,
         DefaultsKey.notchDismissNativeNotifications: false,
         DefaultsKey.notchTimerEnabled: true,
-        DefaultsKey.notchTimerMode: NotchTimerMode.timer.rawValue,
         DefaultsKey.notchTimerMinutes: 15,
         DefaultsKey.notchTimerSoundEnabled: true,
         DefaultsKey.notchHideTimerCountdown: false,
@@ -1521,7 +1433,6 @@ enum Defaults {
         DefaultsKey.notchAccessoriesEnabled: true,
         DefaultsKey.notchCalendarEnabled: true,
         DefaultsKey.notchCalendarCountdown: false,
-        DefaultsKey.notchCalendarCountdownLead: NotchCalendarSupport.defaultCountdownLeadMinutes,
         DefaultsKey.notchCalendarTimeLeft: false,
         DefaultsKey.notchCalendarWeekNumbers: false,
         DefaultsKey.notchCalendarExcluded: [String](),
@@ -1534,15 +1445,9 @@ enum Defaults {
         DefaultsKey.notchAgentsCopilot: true,
         DefaultsKey.notchAgentsCardOrder: "",
         DefaultsKey.notchAgentsHiddenCards: "",
-        DefaultsKey.notchAgentsPeriod: AgentPeriod.today.rawValue,
-        DefaultsKey.notchAgentsLimitDisplay: NotchAgentLimitDisplay.remaining.rawValue,
-        DefaultsKey.notchAgentsLimitFocus: NotchAgentLimitFocus.mostUsed.rawValue,
         DefaultsKey.notchAgentsLiveActivity: true,
-        DefaultsKey.notchAgentsReadout: NotchAgentReadout.elapsed.rawValue,
         DefaultsKey.notchAgentsFinishAlert: true,
-        DefaultsKey.notchAgentsFinishMinimum: NotchAgentSupport.defaultFinishMinimum,
         DefaultsKey.notchAgentsLimitAlert: true,
-        DefaultsKey.notchAgentsLimitThreshold: NotchAgentSupport.defaultLimitThreshold,
         DefaultsKey.notchAgentsDailyBudget: 0.0,
         DefaultsKey.notchAgentsPriceUpdates: true,
         DefaultsKey.notchLyricsEnabled: true,
@@ -1553,10 +1458,7 @@ enum Defaults {
         DefaultsKey.notchDownloadsEnabled: true,
         DefaultsKey.notchWatchEnabled: true,
         DefaultsKey.notchWatchSound: true,
-        DefaultsKey.notchWatchCondition: NotchWatchCondition.changes.rawValue,
         DefaultsKey.notchEnabled: false,
-        DefaultsKey.notchDisplay: NotchDisplay.automatic.rawValue,
-        DefaultsKey.notchSilhouette: NotchSilhouette.capsule.rawValue,
         DefaultsKey.notchCapsuleFitWidth: 0.0,
         DefaultsKey.notchCapsuleFitHeight: 0.0,
         DefaultsKey.notchCapsuleFitDrop: 0.0,
@@ -1569,14 +1471,9 @@ enum Defaults {
         DefaultsKey.notchHiddenShowsActivity: false,
         DefaultsKey.notchCoversMenus: true,
         DefaultsKey.notchLowBatteryTint: false,
-        DefaultsKey.notchLowBatteryThreshold: NotchSupport.defaultLowBatteryThreshold,
         DefaultsKey.notchLowBatteryEarly: false,
-        DefaultsKey.notchLowBatteryEarlyThreshold: NotchSupport.defaultEarlyBatteryThreshold,
         DefaultsKey.notchLowBatteryMenuBar: true,
-        DefaultsKey.notchHoverDelay: NotchSupport.defaultHoverDelay,
-        DefaultsKey.notchCloseDelay: NotchSupport.defaultCloseDelay,
         DefaultsKey.notchReturnHome: false,
-        DefaultsKey.notchHomeModule: NotchModule.controls.rawValue,
         DefaultsKey.notchOpensActivity: true,
         DefaultsKey.notchHiddenModules: "",
         DefaultsKey.notchModuleOrder: "",
@@ -1588,7 +1485,6 @@ enum Defaults {
         DefaultsKey.notchBattery: true,
         DefaultsKey.notchClipboard: true,
         DefaultsKey.notchClipboardWindow: true,
-        DefaultsKey.notchClipboardCardSize: NotchClipboardCardSize.comfortable.rawValue,
         DefaultsKey.notchCapture: true,
         DefaultsKey.notchTrackChange: true,
         DefaultsKey.notchMusicActivity: false,
@@ -1598,14 +1494,8 @@ enum Defaults {
         DefaultsKey.notchMascotEnabled: false,
         DefaultsKey.notchMascotVisits: true,
         DefaultsKey.notchMascotReactions: true,
-        DefaultsKey.notchMascotStyle: NotchMascotStyle.minimal.rawValue,
-        DefaultsKey.notchMascotShape: NotchMascotShape.ball.rawValue,
-        DefaultsKey.notchMascotPalette: NotchMascotPalette.pearl.rawValue,
-        DefaultsKey.notchMascotSide: NotchMascotSide.left.rawValue,
-        DefaultsKey.notchMascotVisitFrequency: NotchMascotVisitFrequency.normal.rawValue,
         DefaultsKey.notchMascotHidesWhenIdle: true,
         DefaultsKey.notchCommandBar: true,
-        DefaultsKey.notchCommandBarStyle: NotchCommandBarStyle.droplet.rawValue,
         DefaultsKey.notchHideInCaptures: false,
         DefaultsKey.panelControlNotch: true,
         DefaultsKey.radialMenuEnabled: false,
@@ -1733,9 +1623,6 @@ enum Defaults {
         DefaultsKey.monitorShowPower: true,
         DefaultsKey.monitorShowMixer: true,
         DefaultsKey.panelShowFanControl: true,
-        DefaultsKey.fanControlMode: FanControlMode.system.rawValue,
-        DefaultsKey.fanControlCoolingLevel: FanControlPolicy.defaultCoolingLevel,
-        DefaultsKey.fanControlCurves: FanControlConfiguration.defaultCurvesStorage,
         DefaultsKey.fanControlResume: false,
         DefaultsKey.fanControlResumeConfiguration: "",
         DefaultsKey.fanControlRecoveryNeeded: false,
@@ -1915,14 +1802,12 @@ enum Defaults {
         DefaultsKey.recorderShortcutEnabled: false,
         DefaultsKey.recorderShortcut: GlobalShortcut.screenRecorderDefault.storageValue,
         DefaultsKey.recorderCountdown: 3,
-        DefaultsKey.recorderQuality: RecorderSupport.Quality.balanced.rawValue,
         DefaultsKey.recorderFrameRate: 60,
         DefaultsKey.recorderSystemAudio: true,
         DefaultsKey.recorderMicrophone: false,
         DefaultsKey.recorderSaveFolder: "",
         DefaultsKey.recorderOpenEditor: true,
         DefaultsKey.recorderAutomaticZoom: true,
-        DefaultsKey.recorderGIFSize: RecorderSupport.GIFSize.medium.rawValue,
         DefaultsKey.recorderGIFFrameRate: 12,
         DefaultsKey.recorderEditorPresets: Data(),
         DefaultsKey.recorderSharingEnabled: true,
@@ -1992,7 +1877,6 @@ enum Defaults {
         DefaultsKey.screenshotPreviewTakesFocus: true,
         DefaultsKey.screenshotUploadShortcutEnabled: false,
         DefaultsKey.screenshotUploadShortcut: GlobalShortcut.screenshotUploadDefault.storageValue,
-        DefaultsKey.screenshotUploadDuration: ScreenshotShareDuration.oneHour.rawValue,
         DefaultsKey.screenshotPreviewEnabled: true,
         DefaultsKey.screenshotPreviewDuration: ScreenshotSupport.defaultConfirmationPreviewDuration,
         DefaultsKey.screenshotSharingEnabled: true,
@@ -2055,10 +1939,7 @@ enum Defaults {
     static func register() {
         let defaults = UserDefaults.standard
         migrateClipboardSensitiveTextOptIn(in: defaults)
-        migrateNotchAgentsOptIn(in: defaults)
-        migrateExistingNotchDefaults(in: defaults)
         migrateLiquidGlassIsland(in: defaults)
-        migrateFanControlVisibility(in: defaults)
         migrateScrollInverterAxes(in: defaults)
         migrateLinearScrollAvailability(in: defaults)
         migrateWhatsAppDownloadsEnabled(in: defaults)
@@ -2066,11 +1947,9 @@ enum Defaults {
         migratePowerPeripheralsVisibility(in: defaults)
         migrateSwitcherPreviewSize(in: defaults)
         migrateSwitcherPreviewExcludedApps(in: defaults)
-        migrateNotchWatchAvailability(in: defaults)
         defaults.register(defaults: registeredDefaults)
         defaults.register(defaults: AppFeature.availabilityDefaults)
         activateBetaChannelIfRunningBeta(in: defaults)
-        installCompanionForBetaCommandBar(in: defaults)
         migrateLegacyMenuBarTemperatureMetric(in: defaults)
         migrateLegacySwitcherWindowShortcut(in: defaults)
         migrateLegacyKeyboardDebounceWindow(in: defaults)
@@ -2084,8 +1963,6 @@ enum Defaults {
         migrateAppVolumesToPositions(in: defaults)
         migrateSwitcherWindowlessFinder(in: defaults)
         recheckBrightnessDDCWriteOnlyPaths(in: defaults)
-        hideScratchpadControlOnce(in: defaults)
-        hideKeyboardLightControlOnce(in: defaults)
         // The "all apps" output choice now lasts one session; a saved one
         // would move apps that chose their own output after every launch.
         defaults.removeObject(forKey: DefaultsKey.mixerUniversalOutputDevice)
@@ -2098,21 +1975,6 @@ enum Defaults {
         defaults.removeObject(forKey: "clipboardHistorySkipSensitive")
     }
 
-    /// Keep the implicit on choice of an existing island profile. A new
-    /// profile leaves the key unsaved so explicitly installing Agents can
-    /// enable it; the marker prevents a later launch from changing that choice.
-    static func migrateNotchAgentsOptIn(in defaults: UserDefaults,
-                                       domainName: String? = Bundle.main.bundleIdentifier) {
-        guard let domainName else { return }
-        let saved = defaults.persistentDomain(forName: domainName) ?? [:]
-        guard saved[DefaultsKey.notchAgentsOptInMigrated] == nil else { return }
-        if saved[DefaultsKey.notchDefaultProfileInitialized] as? Bool == true,
-           saved[DefaultsKey.notchAgentsEnabled] == nil {
-            defaults.set(true, forKey: DefaultsKey.notchAgentsEnabled)
-        }
-        defaults.set(true, forKey: DefaultsKey.notchAgentsOptInMigrated)
-    }
-
     /// Existing users keep the island's previous glass choice. The island
     /// value is saved once, even when off, so turning on glass for other
     /// windows later never reaches the island on the next launch.
@@ -2123,86 +1985,6 @@ enum Defaults {
         guard saved[DefaultsKey.notchLiquidGlassEnabled] == nil else { return }
         defaults.set(saved[DefaultsKey.liquidGlassEnabled] as? Bool ?? false,
                      forKey: DefaultsKey.notchLiquidGlassEnabled)
-    }
-
-    /// Keep the previous implicit choices for people who already configured
-    /// the island. A fresh setup gets the new profile instead.
-    static func migrateExistingNotchDefaults(in defaults: UserDefaults,
-                                             domainName: String? = Bundle.main.bundleIdentifier) {
-        guard let domainName else { return }
-        let saved = defaults.persistentDomain(forName: domainName) ?? [:]
-        guard saved[DefaultsKey.notchDefaultProfileInitialized] == nil else {
-            // The previous profile registered Compact without persisting it.
-            // Preserve that implicit choice before registering Spacious.
-            if saved[DefaultsKey.notchSize] == nil {
-                defaults.set(NotchSize.compact.rawValue, forKey: DefaultsKey.notchSize)
-            }
-            return
-        }
-        let automaticKeys: Set<String> = [DefaultsKey.notchScratchpadControlHidden,
-                                          DefaultsKey.notchKeyboardLightControlHidden,
-                                          DefaultsKey.notchHidesMenuBarIcon,
-                                          DefaultsKey.notchAgentsOptInMigrated]
-        let wasConfigured = saved.keys.contains {
-            $0.hasPrefix("notch") && !automaticKeys.contains($0)
-                && ($0 != DefaultsKey.notchHiddenControls
-                    || saved[$0] as? String != NotchControlItem.defaultHidden)
-        } || saved[DefaultsKey.notchHidesMenuBarIcon] as? Bool == true
-        if wasConfigured {
-            defaults.set(true, forKey: DefaultsKey.notchInitialExtensionsInstalled)
-            let previous: [String: Any] = [
-                DefaultsKey.notchSize: NotchSize.spacious.rawValue,
-                DefaultsKey.notchAppPanel: true,
-                DefaultsKey.notchKeyboardLight: false,
-                DefaultsKey.notchNotificationsEnabled: false,
-                DefaultsKey.notchCameraEnabled: false,
-                DefaultsKey.notchAccessoriesEnabled: false,
-                DefaultsKey.notchAgentsEnabled: false,
-                DefaultsKey.notchLyricsEnabled: false,
-                DefaultsKey.notchLiveEqualizer: false,
-                DefaultsKey.notchQueueEnabled: false,
-                DefaultsKey.notchDownloadsEnabled: false,
-                DefaultsKey.notchOpenOnHover: true,
-                DefaultsKey.notchClipboard: false,
-                DefaultsKey.notchCapture: false,
-                DefaultsKey.notchTrackChange: false,
-            ]
-            for (key, value) in previous where saved[key] == nil {
-                defaults.set(value, forKey: key)
-            }
-        }
-        if !wasConfigured {
-            // Pin the new choice so subsequent launches cannot mistake this
-            // setup for an older profile with an implicit Compact size.
-            defaults.set(NotchSize.spacious.rawValue, forKey: DefaultsKey.notchSize)
-        }
-        defaults.set(true, forKey: DefaultsKey.notchDefaultProfileInitialized)
-    }
-
-    /// The Scratchpad tile joined the controls hidden by default after lists
-    /// had been saved without it, and a saved list is read whole: a setup
-    /// customized before then would show a tile nobody asked for. Once, so
-    /// showing it afterwards stays the user's choice.
-    static func hideScratchpadControlOnce(in defaults: UserDefaults) {
-        guard !defaults.bool(forKey: DefaultsKey.notchScratchpadControlHidden) else { return }
-        defaults.set(true, forKey: DefaultsKey.notchScratchpadControlHidden)
-        guard let saved = defaults.string(forKey: DefaultsKey.notchHiddenControls) else { return }
-        var hidden = saved.split(separator: ",").map(String.init)
-        guard !hidden.contains(NotchControlItem.scratchpad.rawValue) else { return }
-        hidden.append(NotchControlItem.scratchpad.rawValue)
-        defaults.set(hidden.joined(separator: ","), forKey: DefaultsKey.notchHiddenControls)
-    }
-
-    /// The keyboard light level joined the hidden controls the same way, and
-    /// a list saved before it would otherwise grow a third slider on update.
-    static func hideKeyboardLightControlOnce(in defaults: UserDefaults) {
-        guard !defaults.bool(forKey: DefaultsKey.notchKeyboardLightControlHidden) else { return }
-        defaults.set(true, forKey: DefaultsKey.notchKeyboardLightControlHidden)
-        guard let saved = defaults.string(forKey: DefaultsKey.notchHiddenControls) else { return }
-        var hidden = saved.split(separator: ",").map(String.init)
-        guard !hidden.contains(NotchControlItem.keyboardLight.rawValue) else { return }
-        hidden.append(NotchControlItem.keyboardLight.rawValue)
-        defaults.set(hidden.joined(separator: ","), forKey: DefaultsKey.notchHiddenControls)
     }
 
     /// Both unpaired discovery requests and the old read checksum could cache
@@ -2271,25 +2053,6 @@ enum Defaults {
         defaults.set(true, forKey: DefaultsKey.includeBetaUpdates)
     }
 
-    /// On a beta, people with the Command Bar get the island's companion,
-    /// which can be its face, installed and on, once: uninstalled afterwards,
-    /// it stays out. A clean install waits for its setup to finish, since
-    /// setup picks the installed features afresh. It lives in the island, so
-    /// someone without the island gets nothing.
-    static func installsCompanionForBeta(in defaults: UserDefaults, isBeta: Bool = AppInfo.isBeta) -> Bool {
-        isBeta && defaults.bool(forKey: DefaultsKey.hasOnboarded)
-            && !defaults.bool(forKey: DefaultsKey.notchMascotBetaInstalled)
-            && AppFeature.commandBar.isAvailable(in: defaults)
-            && AppFeature.notch.isAvailable(in: defaults)
-    }
-
-    static func installCompanionForBetaCommandBar(in defaults: UserDefaults, isBeta: Bool = AppInfo.isBeta) {
-        guard installsCompanionForBeta(in: defaults, isBeta: isBeta) else { return }
-        defaults.set(true, forKey: DefaultsKey.notchMascotBetaInstalled)
-        defaults.set(true, forKey: AppFeature.notchMascot.availabilityKey)
-        defaults.set(true, forKey: DefaultsKey.notchMascotEnabled)
-    }
-
     /// The downloads cleanup for a messaging app used to sit in Cleaner for
     /// everyone. Keep it visible only when someone already turned automatic
     /// cleanup or the organizer on; everyone else gets the new off-by-default
@@ -2316,16 +2079,6 @@ enum Defaults {
                      forKey: DefaultsKey.scrollInverterHorizontalEnabled)
     }
 
-    /// Watch arrived installed, as one of the island's extensions. Whoever
-    /// left the island out keeps it out: an extension installed on its own
-    /// would bring the Dynamic Island page back to Settings after an update.
-    static func migrateNotchWatchAvailability(in defaults: UserDefaults) {
-        guard defaults.object(forKey: AppFeature.notchWatch.availabilityKey) == nil,
-              defaults.object(forKey: AppFeature.notch.availabilityKey) as? Bool == false
-        else { return }
-        defaults.set(false, forKey: AppFeature.notchWatch.availabilityKey)
-    }
-
     /// Linear scrolling reached development builds installed, before new
     /// features became opt-in. Whoever switched it on keeps it installed.
     static func migrateLinearScrollAvailability(in defaults: UserDefaults) {
@@ -2335,19 +2088,6 @@ enum Defaults {
         defaults.set(true, forKey: AppFeature.linearScroll.availabilityKey)
     }
 
-
-    static func migrateFanControlVisibility(in defaults: UserDefaults) {
-        if let oldValue = defaults.object(forKey: DefaultsKey.monitorShowFanControlBeta) as? Bool {
-            if defaults.object(forKey: DefaultsKey.panelShowFanControl) == nil {
-                defaults.set(oldValue, forKey: DefaultsKey.panelShowFanControl)
-            }
-            if oldValue,
-               defaults.object(forKey: AppFeature.fanControl.availabilityKey) == nil {
-                defaults.set(true, forKey: AppFeature.fanControl.availabilityKey)
-            }
-        }
-        defaults.removeObject(forKey: DefaultsKey.monitorShowFanControlBeta)
-    }
 
     /// The "show the desktop app without windows" toggle became one choice of
     /// the windowless apps picker. Only an explicit off has to travel: the
@@ -2455,9 +2195,6 @@ enum Defaults {
 
         let candidates: [(feature: AppFeature, enabled: String,
                           shortcut: String, unset: String)] = [
-            (.screenRecorder, DefaultsKey.recorderShortcutEnabled,
-             DefaultsKey.recorderShortcut,
-             GlobalShortcut.screenRecorderDefault.storageValue),
             (.screenOCR, DefaultsKey.screenOCRShortcutEnabled,
              DefaultsKey.screenOCRShortcut,
              GlobalShortcut.screenOCRDefault.storageValue),

@@ -488,19 +488,6 @@ struct MediaWorkspaceView: View {
             .buttonStyle(.borderedProminent)
             .disabled(inputURLs.isEmpty || isRunning)
 
-            if selectedTool == .videoCompressor {
-                Button {
-                    openVideoEditor()
-                } label: {
-                    Label(screenshotText.editButton, systemImage: "crop")
-                }
-                .disabled(inputURLs.count != 1 || isRunning || isImportingVideo)
-                if isImportingVideo {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-            }
-
             if isRunning {
                 Button {
                     media.cancel()
@@ -1336,26 +1323,6 @@ struct MediaWorkspaceView: View {
                                       completion: @escaping (NSApplication.ModalResponse) -> Void) {
         guard !panelModalActive else { return }
         panelModalActive = true
-        if let island = NotchService.shared.presentationWindow, island.isVisible,
-           NSApp.currentEvent?.window === island || NSApp.keyWindow === island {
-            // The island floats above the modal panel level, so an
-            // application-modal dialog would open behind it, and a sheet
-            // moves/reskins the borderless island. Open it on its own,
-            // just above the island.
-            panel.level = NSWindow.Level(rawValue: island.level.rawValue + 1)
-            // Like the sheet it replaces, it stays up while another app is active.
-            panel.hidesOnDeactivate = false
-            panel.begin { response in
-                panelModalActive = false
-                // Dismissal restores the previous key window after this callback.
-                DispatchQueue.main.async { if NotchService.shared.expanded { island.makeKey() } }
-                completion(response)
-            }
-            NSApp.activate(ignoringOtherApps: true)
-            // Activation alone can leave the nonactivating island holding focus.
-            panel.makeKeyAndOrderFront(nil)
-            return
-        }
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async {
             let response = panel.runModal()
@@ -1469,48 +1436,6 @@ struct MediaWorkspaceView: View {
         guard let duration = try? await AVURLAsset(url: url).load(.duration).seconds else { return nil }
         guard duration.isFinite, duration > 0 else { return nil }
         return duration
-    }
-
-    @MainActor
-    private func openVideoEditor() {
-        guard AppFeature.mediaTools.isAvailable, let url = inputURL,
-              !isImportingVideo else { return }
-        cancelVideoImport()
-        videoImportGeneration &+= 1
-        let generation = videoImportGeneration
-        isImportingVideo = true
-        localMessage = nil
-        videoImportTask = Task { @MainActor in
-            let asset = AVURLAsset(url: url)
-            let hasVideo = ((try? await asset.loadTracks(withMediaType: .video)) ?? []).isEmpty == false
-            guard !Task.isCancelled, videoImportGeneration == generation,
-                  inputURL == url, selectedTool == .videoCompressor,
-                  AppFeature.mediaTools.isAvailable else { return }
-            guard hasVideo else {
-                isImportingVideo = false
-                videoImportTask = nil
-                localMessage = l10n.s.mediaErrorNoVideo
-                return
-            }
-            let take = await Task.detached(priority: .userInitiated) {
-                RecorderTakeStore.shared.importVideo(at: url)
-            }.value
-            guard !Task.isCancelled, videoImportGeneration == generation,
-                  inputURL == url, selectedTool == .videoCompressor,
-                  AppFeature.mediaTools.isAvailable else {
-                if let take { RecorderTakeStore.shared.delete(take) }
-                return
-            }
-            isImportingVideo = false
-            videoImportTask = nil
-            guard let take else {
-                localMessage = l10n.s.mediaErrorUnsupported
-                return
-            }
-            if !ScreenRecorderService.shared.openEditor(with: take, owner: .mediaTools) {
-                RecorderTakeStore.shared.delete(take)
-            }
-        }
     }
 
     @MainActor
@@ -1633,7 +1558,7 @@ struct MediaWorkspaceView: View {
         case .unsupported: return l10n.s.mediaErrorUnsupported
         case .imageTooLarge: return imageText.tooLarge
         case let .gifTooLong(maxSeconds):
-            return String(format: FeatureStrings.recorder(l10n.language).gifTooLongFormat,
+            return String(format: MediaGIFStrings.tooLongFormat(l10n.language),
                           maxSeconds)
         case .targetTooSmall: return l10n.s.mediaErrorTargetTooSmall
         case .watermarkUnavailable: return imageText.noLogo

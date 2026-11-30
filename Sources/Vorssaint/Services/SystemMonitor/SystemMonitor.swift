@@ -598,7 +598,7 @@ final class SystemMonitor: ObservableObject {
             (panelNeedsPower && defaults.bool(forKey: DefaultsKey.monitorPwrTemperature))
                 || menuPanelNeeds.batteryTemperature
                 || defaults.bool(forKey: DefaultsKey.menuBarBatteryTemperature) || alertBatteryTemperature)
-        if defaults.bool(forKey: AppFeature.fanControl.availabilityKey),
+        if defaults.bool(forKey: AppFeature.monitorCPU.availabilityKey),
            Self.fanTelemetryAvailable {
             plan.needFanSpeed = fullMonitorVisible || menuPanelNeeds.fanSpeed
                 || defaults.bool(forKey: DefaultsKey.menuBarFanSpeed)
@@ -640,7 +640,7 @@ final class SystemMonitor: ObservableObject {
             plan.needPeripheralBattery = false
             plan.needBatteryTemperature = false
         }
-        if !available(.fanControl) {
+        if !available(.monitorCPU) {
             plan.needFanSpeed = false
             plan.needFanSpeedMenuBar = false
         }
@@ -1097,12 +1097,12 @@ final class SystemMonitor: ObservableObject {
         guard let client = SMCClient(),
               let countKey = client.key(named: "FNum"),
               let countValue = client.readValue(countKey),
-              let count = FanControlPolicy.fanCount(from: countValue) else { return 0 }
+              let count = FanTelemetry.fanCount(from: countValue) else { return 0 }
         let readings = (0..<count).map { index -> Double? in
             guard let key = client.key(named: "F\(index)Ac") else { return nil }
             return client.readValue(key)
         }
-        guard FanControlPolicy.telemetryReadings(expectedCount: count,
+        guard FanTelemetry.telemetryReadings(expectedCount: count,
                                                  readings: readings) != nil else { return 0 }
         return count
     }()
@@ -1111,7 +1111,7 @@ final class SystemMonitor: ObservableObject {
 
     private func readFanSpeeds() -> [Double]? {
         guard let smc, !fanKeys.isEmpty else { return nil }
-        return FanControlPolicy.telemetryReadings(expectedCount: fanKeys.count,
+        return FanTelemetry.telemetryReadings(expectedCount: fanKeys.count,
                                                   readings: fanKeys.map { smc.readValue($0) })
     }
 

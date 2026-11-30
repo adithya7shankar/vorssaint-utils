@@ -261,9 +261,7 @@ enum MenuBarSpacingSupport {
     /// this behavior existed. Signals also bring it back, and text the main
     /// item carries (metrics, a countdown) keeps the item.
     static func islandHidesStatusIcon(in defaults: UserDefaults, hiddenInFullscreen: Bool = false) -> Bool {
-        defaults.bool(forKey: DefaultsKey.notchHidesMenuBarIcon)
-            && NotchSupport.isEnabled(in: defaults)
-            && !hiddenInFullscreen
+        false
     }
 
     /// How many refreshes in a row a metric may render nothing before its item

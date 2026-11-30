@@ -129,7 +129,7 @@ struct SettingsFeatureSwitchRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(FeatureStrings.notchEditor(l10n.language).openFeatures) { feature.showInFeatures() }
+                    Button(EditorStrings.localized(l10n.language).openFeatures) { feature.showInFeatures() }
                         .controlSize(.small)
                 }
                 .padding(.leading, settingsRowTextInset)

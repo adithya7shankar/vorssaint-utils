@@ -1,3 +1,5 @@
+> **Fork note:** this branch is a trimmed build with no update checks, feedback, share links or other calls to Vorssaint or GitHub, and without the Dynamic Island, screen recorder and fan control. See [FORK-NOTES.md](FORK-NOTES.md).
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/logo-dark.svg">

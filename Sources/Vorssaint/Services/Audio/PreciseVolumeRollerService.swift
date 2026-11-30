@@ -15,18 +15,9 @@ final class PreciseVolumeRollerService: ObservableObject {
     private var source: CFRunLoopSource?
     private var gate = PreciseVolumeRollerGate()
     private var keyOwnership = PreciseVolumeKeyOwnership()
-    private var notchKeyGate = NotchVolumeKeyGate()
     /// Monitor volume presses this tap claimed and has not yet seen released,
     /// so their key-ups are consumed too. Main thread only: the tap runs there.
     private var monitorVolumeKeysHeld: [BrightnessSupport.VolumeKeyAction: BrightnessSupport.SpeakerTarget] = [:]
-    /// Island steps bypass the system, so its volume click plays on release here.
-    /// Waits for both the release and the last step's adjustment, so a failed
-    /// step forwarded to macOS never plays a second click.
-    private var feedback: (key: Int32, step: Int, applied: Bool, released: Bool)?
-    private var feedbackStep = 0
-    private static let volumeFeedback = NSSound(
-        contentsOfFile: "/System/Library/LoginPlugins/BezelServices.loginPlugin/Contents/Resources/volume.aiff",
-        byReference: true)
 
     private init() {
         SessionActivity.shared.onChange { [weak self] _ in self?.syncWithPreferences() }
@@ -34,8 +25,7 @@ final class PreciseVolumeRollerService: ObservableObject {
 
     func syncWithPreferences() {
         let wanted = (AppFeature.mixer.isAvailable
-            && (UserDefaults.standard.bool(forKey: DefaultsKey.preciseVolumeRollerEnabled)
-                || (NotchSupport.routes(.volume) && NotchService.shared.acceptsSystemFeedback)))
+            && UserDefaults.standard.bool(forKey: DefaultsKey.preciseVolumeRollerEnabled))
             || BrightnessService.shared.wantsMonitorVolumeKeys
         if SessionActivitySupport.tapShouldRun(featureWanted: wanted,
                                                accessibilityGranted: AXIsProcessTrusted(),
@@ -64,8 +54,6 @@ final class PreciseVolumeRollerService: ObservableObject {
         tap = nil
         source = nil
         gate.reset()
-        notchKeyGate = NotchVolumeKeyGate()
-        feedback = nil
         keyOwnership = PreciseVolumeKeyOwnership()
         monitorVolumeKeysHeld = [:]
     }
@@ -127,7 +115,6 @@ final class PreciseVolumeRollerService: ObservableObject {
         }
         if routeMonitorVolume(nsEvent, flags: event.flags) { return nil }
         guard AppFeature.mixer.isAvailable else { return Unmanaged.passUnretained(event) }
-        if routeNotchVolume(nsEvent, event: event) { return nil }
         guard UserDefaults.standard.bool(forKey: DefaultsKey.preciseVolumeRollerEnabled),
               let volumePress = Self.volumePress(fromData1: nsEvent.data1) else {
             return Unmanaged.passUnretained(event)
@@ -211,107 +198,11 @@ final class PreciseVolumeRollerService: ObservableObject {
         }
     }
 
-    /// Shows the monitor's level after a key moved it. The island takes the
-    /// notice when it can; the brightness overlay is the fallback.
+    /// Shows the monitor's level after a key moved it.
     private static func showMonitorFeedback() {
-        if NotchService.shared.showCurrentVolume() { return }
         guard let output = AppVolumeMixer.shared.monitorOutput else { return }
         BrightnessOSD.show(displayID: output.target.displayID, level: output.volume,
                            kind: output.muted == true ? .mutedVolume : .volume)
-    }
-
-    private func routeNotchVolume(_ nsEvent: NSEvent, event: CGEvent) -> Bool {
-        let code = Int32((nsEvent.data1 >> 16) & 0xffff)
-        let state = (nsEvent.data1 >> 8) & 0xff
-        guard let key = PreciseVolumeMediaKey(rawValue: code), key != .play else { return false }
-        let mixer = AppVolumeMixer.shared
-        let action = notchKeyGate.handle(
-            keyCode: code, state: state, isRepeat: nsEvent.data1 & 1 != 0,
-            enabled: NotchSupport.routes(.volume) && NotchService.shared.acceptsSystemFeedback,
-            acceptsNewPress: NotchService.shared.showsSystemFeedback,
-            hasVolume: mixer.systemOutputVolume != nil && !mixer.outputIsMonitorSpeakers,
-            hasMute: mixer.systemOutputMuted != nil && !mixer.outputIsMonitorSpeakers,
-            option: event.flags.contains(.maskAlternate), shift: event.flags.contains(.maskShift),
-            commandOrControl: event.flags.contains(.maskCommand) || event.flags.contains(.maskControl))
-        if action == .passThrough { return false }
-        if action == .consume {
-            if state == 0x0b, feedback?.key == code {
-                feedback?.released = true
-                playFeedbackIfReady()
-            }
-            return true
-        }
-        let precise = UserDefaults.standard.bool(forKey: DefaultsKey.preciseVolumeRollerEnabled)
-        if precise, let direction = key.rollerDirection,
-           !gate.accepts(direction, at: ProcessInfo.processInfo.systemUptime) { return true }
-        feedbackStep &+= 1
-        let step = feedbackStep
-        // Like macOS, the mute key clicks only when it unmutes. The toggle
-        // follows the output's own reading, so its result decides that below.
-        feedback = NotchVolumeKeyGate.playsFeedback(
-            setting: UserDefaults.standard.bool(forKey: "com.apple.sound.beep.feedback"),
-            option: event.flags.contains(.maskAlternate), shift: event.flags.contains(.maskShift))
-            ? (code, step, false, false) : nil
-        let fine = precise || (event.flags.contains(.maskAlternate) && event.flags.contains(.maskShift))
-        let fallback = event.copy()
-        // CoreAudio can wait for a reconnecting device. Never hold the event
-        // tap's reply while reading or writing the audio driver.
-        DispatchQueue.main.async { [weak self] in
-            guard !mixer.outputIsMonitorSpeakers else { return }
-            let completion: (AppVolumeMixer.OutputKeyResult) -> Void = { result in
-                let applied = result == .applied
-                if let self, self.feedback?.step == step {
-                    // The forwarded native press plays its own feedback.
-                    if applied { self.feedback?.applied = true; self.playFeedbackIfReady() }
-                    else { self.feedback = nil }
-                }
-                if result == .fallback, let fallback {
-                    if precise, key.rollerDirection != nil {
-                        fallback.flags.formUnion([.maskAlternate, .maskShift])
-                    }
-                    fallback.setIntegerValueField(.eventSourceUserData, value: PreciseVolumeKeyEvents.postedMarker)
-                    fallback.post(tap: .cgSessionEventTap)
-                    Self.postForwardedRelease(code)
-                }
-            }
-            // Both keys start from the device's own reading, so the island
-            // shows the result once it has been applied. A native fallback
-            // publishes its state through the listeners.
-            if key == .mute {
-                mixer.requestOutputMuteToggle { result in
-                    if result == .applied, mixer.systemOutputMuted == true, self?.feedback?.step == step {
-                        self?.feedback = nil
-                    }
-                    completion(result)
-                    if result == .applied { NotchService.shared.showCurrentVolume() }
-                }
-            } else if mixer.systemOutputVolume != nil {
-                let direction = key == .volumeUp ? 1 : -1
-                mixer.requestOutputStep(level: {
-                    NotchSupport.volumeLevel(current: $0, direction: direction, fine: fine)
-                }, completion: { result in
-                    completion(result)
-                    if result == .applied { NotchService.shared.showCurrentVolume() }
-                })
-            } else { completion(.fallback) }
-        }
-        return true
-    }
-
-    private func playFeedbackIfReady() {
-        guard let feedback, feedback.applied, feedback.released else { return }
-        self.feedback = nil
-        Self.volumeFeedback?.stop()
-        Self.volumeFeedback?.play()
-    }
-
-    private static func postForwardedRelease(_ code: Int32) {
-        let event = NSEvent.otherEvent(with: .systemDefined, location: .zero,
-                                      modifierFlags: NSEvent.ModifierFlags(rawValue: 0xB00),
-                                      timestamp: 0, windowNumber: 0, context: nil,
-                                      subtype: 8, data1: Int(code << 16) | 0xB00, data2: -1)?.cgEvent
-        event?.setIntegerValueField(.eventSourceUserData, value: PreciseVolumeKeyEvents.postedMarker)
-        event?.post(tap: .cgSessionEventTap)
     }
 
     private static func volumePress(fromData1 data1: Int) -> (keyCode: Int32,
