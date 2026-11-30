@@ -57,7 +57,7 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Vorssaint uses Automation to move files, send items to the Trash, open requested commands and control playback in your media apps.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Vorssaint uses each app's audio to adjust its volume in the mixer. Nothing leaves your Mac.</string>
+	<string>Vorssaint uses each app's audio to adjust its volume in the mixer, and the Mac's sound level to make the Apple logo glow with it when you choose the Sound effect. Nothing is recorded or leaves your Mac.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Vorssaint uses Bluetooth only to read the battery level of connected peripherals. Nothing leaves your Mac.</string>
 	<key>NSCameraUsageDescription</key>

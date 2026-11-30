@@ -42,6 +42,24 @@ out, plus a few large features removed to keep the app small.
 - Network speed test (`speed.cloudflare.com`).
 - Radial menu link slices load the linked site's favicon.
 
+## Added: Apple Logo
+
+For the MacBook Pro with PROLED XDR Display (Energy page and the menu panel;
+install it from Features). Ported from [LogoLight](https://github.com/Ark0N/LogoLight)
+by Ark0N (MIT, see `Sources/Vorssaint/Services/AppleLogo/LICENSE-LogoLight.txt`).
+
+- Turn the lid's glowing logo off and on with a fade, and set its brightness.
+- Breathe, Pulse, Heartbeat and Sound effects (Sound needs System Audio
+  Recording Only permission).
+- Show the battery charge on the logo, and breathe while charging.
+- Flash a Morse code message, once or on a loop.
+- A keyboard backlight switch next to it.
+
+It talks to `corebrightnessd` through a private CoreBrightness interface, with
+no password. On a Mac where that interface is missing, the on/off switch falls
+back to Apple's documented `defaults` command and asks for your password; the
+password-free sudoers rule LogoLight can install is never installed here.
+
 ## Build
 
 ```sh

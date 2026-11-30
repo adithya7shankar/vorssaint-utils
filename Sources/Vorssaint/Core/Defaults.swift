@@ -274,6 +274,12 @@ enum DefaultsKey {
     // the next start, it means the previous one died on the way up.
     static let startupDidNotFinish = "startupDidNotFinish"
     static let bluetoothSleepEnabled = "bluetoothSleepEnabled"
+    static let appleLogoBrightness = "appleLogoBrightness"
+    static let appleLogoEffect = "appleLogoEffect"
+    static let appleLogoFollowsBattery = "appleLogoFollowsBattery"
+    static let appleLogoBreathesWhileCharging = "appleLogoBreathesWhileCharging"
+    static let appleLogoMorseText = "appleLogoMorseText"
+    static let appleLogoMorseLoops = "appleLogoMorseLoops"
     static let bluetoothSleepRestoreOnWake = "bluetoothSleepRestoreOnWake"
     // Set only while Vorssaint owes a Bluetooth restore, so a Mac shut down
     // while asleep still gets it back on the next launch.
@@ -389,6 +395,7 @@ enum DefaultsKey {
     // Show/hide whole panel sections that have no monitorShow* key of their own.
     static let panelShowKeepAwake = "panelShowKeepAwake"
     static let panelShowBrightness = "panelShowBrightness"
+    static let panelShowAppleLogo = "panelShowAppleLogo"
     static let panelShowUtilities = "panelShowUtilities"
     static let panelShowControls = "panelShowControls"
     static let panelShowToggles = "panelShowToggles"
@@ -1564,6 +1571,7 @@ enum Defaults {
         DefaultsKey.panelControlFilesExpanded: false,
         DefaultsKey.panelShowKeepAwake: true,
         DefaultsKey.panelShowBrightness: true,
+        DefaultsKey.panelShowAppleLogo: true,
         DefaultsKey.panelShowUtilities: true,
         DefaultsKey.panelShowControls: true,
         DefaultsKey.panelShowToggles: true,

@@ -305,6 +305,7 @@ final class FeatureRuntime: ObservableObject {
         .brightness: { BrightnessService.shared.syncWithPreferences() },
         .extraBrightness: { ExtraBrightnessService.shared.syncWithPreferences() },
         .bluetoothSleep: { BluetoothSleepService.shared.syncWithPreferences() },
+        .appleLogo: { MainActor.assumeIsolated { AppleLogoService.shared.syncWithPreferences() } },
         .quickLauncher: { QuickLauncherService.shared.syncWithPreferences() },
         .colorPicker: {
             ScreenCaptureService.shared.syncWithPreferences()
@@ -358,6 +359,9 @@ extension AppFeature {
     /// or when the feature depends on no hardware at all.
     var hardwareUnsupportedReason: String? {
         switch self {
+        case .appleLogo:
+            return AppleLogoService.isHardwareSupported
+                ? nil : AppleLogoStrings.localized(L10n.shared.language).unsupported
         default:
             return nil
         }
