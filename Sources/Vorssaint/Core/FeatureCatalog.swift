@@ -24,7 +24,7 @@ enum AppFeature: String, CaseIterable {
     // Sound
     case mixer, soundOutputSwitcher, audioPriority, micMute, musicBlock
     // Energy and display
-    case keepAwake, brightness, extraBrightness, bluetoothSleep, appleLogo
+    case keepAwake, brightness, extraBrightness, bluetoothSleep, appleLogo, displayControl
     // Tools
     case quickLauncher, quickToggles, quitApps, colorPicker, screenOCR, cleaningMode, mediaTools,
          cleaner, uninstaller, homebrew, appUpdates, screenshot, cameraPreview, radialMenu, scratchpad,
@@ -107,7 +107,7 @@ extension AppFeature {
             return .clipboardFiles
         case .mixer, .soundOutputSwitcher, .audioPriority, .micMute, .musicBlock:
             return .sound
-        case .keepAwake, .brightness, .extraBrightness, .bluetoothSleep, .appleLogo:
+        case .keepAwake, .brightness, .extraBrightness, .bluetoothSleep, .appleLogo, .displayControl:
             return .energyDisplay
         case .quickLauncher, .quickToggles, .quitApps, .colorPicker, .screenOCR, .cleaningMode, .mediaTools, .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .radialMenu, .scratchpad, .commandBar, .wallpaper, .killProcess, .portManager:
             return .tools
@@ -161,6 +161,7 @@ extension AppFeature {
         case .extraBrightness: return "sun.max.fill"
         case .bluetoothSleep: return "wave.3.right.circle"
         case .appleLogo: return "apple.logo"
+        case .displayControl: return "display"
         case .quickLauncher: return "wand.and.rays"
         case .quickToggles: return "togglepower"
         case .quitApps: return "xmark.app"
@@ -252,7 +253,7 @@ extension AppFeature {
         case .brightness: return [DefaultsKey.brightnessControlEnabled]
         case .extraBrightness: return [DefaultsKey.extraBrightnessEnabled]
         case .bluetoothSleep: return [DefaultsKey.bluetoothSleepEnabled]
-        case .appleLogo: return []
+        case .appleLogo, .displayControl: return []
         case .windowLayout, .diskImageInstaller, .mixer, .micMute, .keepAwake, .quickLauncher, .quickToggles, .quitApps, .colorPicker, .screenOCR, .cleaningMode, .mediaTools, .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .scratchpad, .commandBar, .wallpaper, .killProcess, .portManager, .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower, .connectedDevices:
             return []
         }
@@ -291,7 +292,7 @@ extension AppFeature {
     /// monitor only notifies when an alert is on, and so on).
     var permissions: [AppPermission] {
         switch self {
-        case .mouseAcceleration, .spacesOrder:
+        case .mouseAcceleration, .spacesOrder, .displayControl:
             return []
         // Only the Sound effect hears the Mac, through the audio grant.
         case .appleLogo: return [.audioCapture]
@@ -395,7 +396,7 @@ extension AppFeature {
         switch self {
         case .switcher, .dockPreview, .dockClick, .windowMaximizer, .windowLayout, .autoQuit, .scrollInverter, .smoothScroll, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts, .middleClick, .mouseClickDebounce, .keyboardDebounce, .textSnippets, .superKey, .quitWindowProtection, .clipboardHistory, .pastePlain, .finderCutPaste, .finderRename, .shelf, .urlCleaner, .mixer, .soundOutputSwitcher, .micMute, .musicBlock, .keepAwake, .brightness, .extraBrightness, .bluetoothSleep, .quickLauncher, .quickToggles, .colorPicker, .screenOCR, .cleaningMode, .mediaTools, .cleaner, .uninstaller, .homebrew, .appUpdates, .screenshot, .cameraPreview, .radialMenu, .scratchpad, .commandBar, .monitorCPU, .monitorGPU, .monitorMemory, .monitorNetwork, .monitorDisk, .monitorPower, .connectedDevices:
             return true
-        case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .scrollSpeed, .diskImageInstaller, .audioPriority, .wallpaper, .killProcess, .portManager, .spacesOrder, .quitApps, .appleLogo:
+        case .focusFollowsMouse, .scrollHorizontal, .scrollZoom, .linearScroll, .scrollSpeed, .diskImageInstaller, .audioPriority, .wallpaper, .killProcess, .portManager, .spacesOrder, .quitApps, .appleLogo, .displayControl:
             return false
         }
     }

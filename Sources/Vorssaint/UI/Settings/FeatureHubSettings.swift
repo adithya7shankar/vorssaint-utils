@@ -1129,6 +1129,7 @@ extension AppFeature {
         case .extraBrightness: return s.extraBrightnessName
         case .bluetoothSleep: return FeatureStrings.bluetoothSleep(language).pageTitle
         case .appleLogo: return AppleLogoStrings.localized(language).title
+        case .displayControl: return DisplayControlStrings.shared.title
         case .quickLauncher: return s.launcherName
         case .quickToggles: return FeatureStrings.quickToggles(language).pageTitle
         case .quitApps: return s.quitAppsName
@@ -1202,6 +1203,7 @@ extension AppFeature {
         case .extraBrightness: return hub.descExtraBrightness
         case .bluetoothSleep: return FeatureStrings.bluetoothSleep(L10n.shared.language).hubDescription
         case .appleLogo: return AppleLogoStrings.localized(L10n.shared.language).hubDescription
+        case .displayControl: return DisplayControlStrings.shared.hubDescription
         case .quickLauncher: return hub.descQuickLauncher
         case .quickToggles: return FeatureStrings.quickToggles(L10n.shared.language).hubDescription
         case .quitApps: return L10n.shared.s.quitAppsCaption

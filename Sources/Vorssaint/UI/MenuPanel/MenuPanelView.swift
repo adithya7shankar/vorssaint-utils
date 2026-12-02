@@ -80,6 +80,7 @@ struct MenuPanelView: View {
     @AppStorage(DefaultsKey.panelShowKeepAwake) private var showKeepAwake = true
     @AppStorage(DefaultsKey.panelShowBrightness) private var showBrightness = true
     @AppStorage(DefaultsKey.panelShowAppleLogo) private var showAppleLogo = true
+    @AppStorage(DefaultsKey.panelShowDisplayControl) private var showDisplayControl = true
     @AppStorage(DefaultsKey.brightnessControlEnabled) private var brightnessEnabled = false
     @AppStorage(DefaultsKey.panelShowUtilities) private var showUtilities = true
     @AppStorage(DefaultsKey.panelShowControls) private var showControls = true
@@ -282,6 +283,7 @@ struct MenuPanelView: View {
         case .keepAwake: return 250
         case .brightness: return 140
         case .appleLogo: return 150
+        case .displayControl: return 190
         case .mixer: return 250
         case .system: return 460
         case .network: return 190
@@ -314,6 +316,7 @@ struct MenuPanelView: View {
         case .keepAwake: KeepAwakeCard(collapsible: collapsible)
         case .brightness: if showBrightness { BrightnessSection(collapsible: collapsible) }
         case .appleLogo: if showAppleLogo { AppleLogoSection(collapsible: collapsible) }
+        case .displayControl: if showDisplayControl { DisplayControlSection(collapsible: collapsible) }
         case .mixer: if showMixer { mixerOrPrioritySection(collapsible: collapsible) }
         case .system:
             if showSystem {

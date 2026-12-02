@@ -60,6 +60,30 @@ no password. On a Mac where that interface is missing, the on/off switch falls
 back to Apple's documented `defaults` command and asks for your password; the
 password-free sudoers rule LogoLight can install is never installed here.
 
+## Added: Displays
+
+Display controls ported from [Crisp](https://github.com/didriksg/Crisp) by
+Didrik Galteland (MIT, see `Sources/Vorssaint/Services/DisplayControl/LICENSE-Crisp.txt`).
+They are on the Energy page and in the menu panel; install the feature from Features.
+
+- Resolution, including the sharp HiDPI sizes macOS keeps out of its own list,
+  plus refresh rate (variable refresh told apart) and rotation.
+- An override file that gives an external monitor extra HiDPI sizes or fine
+  16-point scaling steps. It asks for the administrator password once.
+- An HDR switch for HDR monitors, and the built-in XDR panel's reference modes.
+- Monitor input switching over DDC. Vorssaint can then switch the display off
+  on this Mac and switch it back to this Mac's input when it returns.
+- Night Shift and True Tone switches.
+- Picture adjustment (contrast, gamma, gain, warmth, invert). It is applied on
+  top of the colour profile and shares the curve with software dimming.
+- Saved setups that apply resolution, rotation, HDR, reference mode, picture,
+  brightness, Night Shift and True Tone in one click.
+
+Brightness, monitor volume and switching displays off were already in Vorssaint,
+so Crisp's versions were not ported. Neither were virtual displays, arrangement,
+`crispctl` or Shortcuts actions. Most monitor features have only been checked
+against the built-in display so far.
+
 ## Build
 
 ```sh

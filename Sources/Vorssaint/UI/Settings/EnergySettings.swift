@@ -71,6 +71,10 @@ struct EnergySettings: View {
                     AppleLogoCard()
                         .settingsSectionAnchor(.appleLogo, cornerRadius: 16)
                 }
+                if (focus == nil || focus == .displayControl), AppFeature.displayControl.isAvailable {
+                    DisplayControlCards()
+                        .settingsSectionAnchor(.displayControl, cornerRadius: 16)
+                }
             }
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
@@ -110,6 +114,7 @@ struct EnergySettings: View {
         case .extraBrightness: return l10n.s.extraBrightnessName
         case .bluetoothSleep: return FeatureStrings.bluetoothSleep(l10n.language).pageTitle
         case .appleLogo: return AppleLogoStrings.localized(l10n.language).title
+        case .displayControl: return DisplayControlStrings.shared.title
         default: return l10n.s.tabEnergy
         }
     }
@@ -121,6 +126,7 @@ struct EnergySettings: View {
         case .extraBrightness: return FeatureStrings.hub(l10n.language).descExtraBrightness
         case .bluetoothSleep: return FeatureStrings.bluetoothSleep(l10n.language).hubDescription
         case .appleLogo: return AppleLogoStrings.localized(l10n.language).hubDescription
+        case .displayControl: return DisplayControlStrings.shared.hubDescription
         default: return FeatureStrings.settingsPages(l10n.language).energyDescription
         }
     }

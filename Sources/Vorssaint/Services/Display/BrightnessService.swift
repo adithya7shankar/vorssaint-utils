@@ -2802,8 +2802,105 @@ final class BrightnessService: ObservableObject {
         let green = BrightnessSupport.scaledGammaTable(baseline.green, factor: factor)
         let blue = BrightnessSupport.scaledGammaTable(baseline.blue, factor: factor)
         let applied = CGSetDisplayTransferByTable(id, baseline.count, red, green, blue) == .success
-        if applied { dimmedDisplays.insert(id) }
+        if applied {
+            dimmedDisplays.insert(id)
+            softwareDimValues[id] = value
+        }
         return applied
+    }
+
+    /// The level each software-dimmed display is shown at, so a new picture
+    /// curve (see `replacePictureCurve`) can be dimmed the same way.
+    /// Touched only on the work queue.
+    private var softwareDimValues: [CGDirectDisplayID: Double] = [:]
+
+    // MARK: - Picture curve and generic DDC (Displays feature)
+
+    /// Makes `curve` the display's own picture: what software dimming scales
+    /// from, and what goes back when dimming ends. Image adjustment (Displays)
+    /// writes through here so the two never overwrite each other's curve.
+    func replacePictureCurve(for id: CGDirectDisplayID,
+                             red: [CGGammaValue], green: [CGGammaValue], blue: [CGGammaValue]) {
+        let count = min(red.count, green.count, blue.count)
+        guard count > 0 else { return }
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            self.gammaBaselines[id] = GammaTable(red: Array(red.prefix(count)),
+                                                 green: Array(green.prefix(count)),
+                                                 blue: Array(blue.prefix(count)),
+                                                 count: UInt32(count),
+                                                 fingerprint: Self.displayFingerprint(id))
+            if self.dimmedDisplays.contains(id), let value = self.softwareDimValues[id] {
+                self.applySoftwareDim(id, value: value)
+            } else {
+                var r = Array(red.prefix(count)), g = Array(green.prefix(count)), b = Array(blue.prefix(count))
+                CGSetDisplayTransferByTable(id, UInt32(count), &r, &g, &b)
+            }
+        }
+    }
+
+    /// The display's own picture curve: the undimmed baseline when this app
+    /// dims it, otherwise what it shows. Completes on the main queue.
+    func pictureCurve(for id: CGDirectDisplayID,
+                      completion: @escaping (_ curve: (red: [CGGammaValue], green: [CGGammaValue],
+                                                       blue: [CGGammaValue])?) -> Void) {
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            var result: (red: [CGGammaValue], green: [CGGammaValue], blue: [CGGammaValue])?
+            if let baseline = self.gammaBaselines[id], baseline.fingerprint == Self.displayFingerprint(id) {
+                result = (baseline.red, baseline.green, baseline.blue)
+            } else {
+                let capacity = 256
+                var red = [CGGammaValue](repeating: 0, count: capacity)
+                var green = [CGGammaValue](repeating: 0, count: capacity)
+                var blue = [CGGammaValue](repeating: 0, count: capacity)
+                var count: UInt32 = 0
+                if CGGetDisplayTransferByTable(id, UInt32(capacity), &red, &green, &blue, &count) == .success,
+                   count > 1 {
+                    let n = Int(min(count, UInt32(capacity)))
+                    result = (Array(red.prefix(n)), Array(green.prefix(n)), Array(blue.prefix(n)))
+                }
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    /// Whether the display has a DDC channel this app has found.
+    func hasDDC(for id: CGDirectDisplayID) -> Bool {
+        stateLock.withLock { routes[id]?.service != nil }
+    }
+
+    /// Reads one VCP control over the display's DDC channel; nil without a
+    /// channel or a valid reply. Completes on the main queue.
+    func readVCP(_ code: UInt8, for id: CGDirectDisplayID,
+                 completion: @escaping (_ current: UInt16?, _ maximum: UInt16?) -> Void) {
+        let service = stateLock.withLock { routes[id]?.service }
+        guard let service else { completion(nil, nil); return }
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            let result = self.ddcProbe(code, for: id, service: service)
+            DispatchQueue.main.async {
+                if case let .replied(current, maximum) = result {
+                    completion(current, maximum)
+                } else {
+                    completion(nil, nil)
+                }
+            }
+        }
+    }
+
+    /// Writes one VCP control over the display's DDC channel. Completes on
+    /// the main queue with whether the monitor accepted the write.
+    func writeVCP(_ code: UInt8, value: UInt16, for id: CGDirectDisplayID,
+                  completion: @escaping (Bool) -> Void = { _ in }) {
+        let service = stateLock.withLock { routes[id]?.service }
+        guard let service else { completion(false); return }
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            let ok = self.ddcSend(to: id, service: service,
+                                  packet: BrightnessSupport.writePacket(code: code, value: value))
+            DispatchQueue.main.async { completion(ok) }
+        }
     }
 
     // MARK: - DDC transactions (work queue)

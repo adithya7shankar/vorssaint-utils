@@ -306,6 +306,7 @@ final class FeatureRuntime: ObservableObject {
         .extraBrightness: { ExtraBrightnessService.shared.syncWithPreferences() },
         .bluetoothSleep: { BluetoothSleepService.shared.syncWithPreferences() },
         .appleLogo: { MainActor.assumeIsolated { AppleLogoService.shared.syncWithPreferences() } },
+        .displayControl: { MainActor.assumeIsolated { DisplayControlService.shared.syncWithPreferences() } },
         .quickLauncher: { QuickLauncherService.shared.syncWithPreferences() },
         .colorPicker: {
             ScreenCaptureService.shared.syncWithPreferences()

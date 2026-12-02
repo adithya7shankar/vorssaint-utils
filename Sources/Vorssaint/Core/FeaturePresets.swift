@@ -146,6 +146,8 @@ extension AppFeature {
             return AppUpdatesSupport.CheckFrequency.sanitized(
                 UserDefaults.standard.string(forKey: DefaultsKey.appUpdatesCheckFrequency)) == .off
                 ? .idle : .periodic
+        case .displayControl:
+            return .idle
         case .appleLogo:
             // Effects, the battery gauge and the brightness hold write to
             // the LED on a schedule; a plain on/off logo is idle.

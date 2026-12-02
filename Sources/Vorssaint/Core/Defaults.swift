@@ -280,6 +280,8 @@ enum DefaultsKey {
     static let appleLogoBreathesWhileCharging = "appleLogoBreathesWhileCharging"
     static let appleLogoMorseText = "appleLogoMorseText"
     static let appleLogoMorseLoops = "appleLogoMorseLoops"
+    static let displayControlPresets = "displayControlPresets"
+    static let displayControlSwitchOffAfterInput = "displayControlSwitchOffAfterInput"
     static let bluetoothSleepRestoreOnWake = "bluetoothSleepRestoreOnWake"
     // Set only while Vorssaint owes a Bluetooth restore, so a Mac shut down
     // while asleep still gets it back on the next launch.
@@ -396,6 +398,7 @@ enum DefaultsKey {
     static let panelShowKeepAwake = "panelShowKeepAwake"
     static let panelShowBrightness = "panelShowBrightness"
     static let panelShowAppleLogo = "panelShowAppleLogo"
+    static let panelShowDisplayControl = "panelShowDisplayControl"
     static let panelShowUtilities = "panelShowUtilities"
     static let panelShowControls = "panelShowControls"
     static let panelShowToggles = "panelShowToggles"
@@ -1572,6 +1575,8 @@ enum Defaults {
         DefaultsKey.panelShowKeepAwake: true,
         DefaultsKey.panelShowBrightness: true,
         DefaultsKey.panelShowAppleLogo: true,
+        DefaultsKey.panelShowDisplayControl: true,
+        DefaultsKey.displayControlSwitchOffAfterInput: true,
         DefaultsKey.panelShowUtilities: true,
         DefaultsKey.panelShowControls: true,
         DefaultsKey.panelShowToggles: true,
