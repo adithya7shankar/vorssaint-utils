@@ -6,8 +6,8 @@ import Carbon.HIToolbox
 import SwiftUI
 
 /// Drives the QR button, which appears after the capture is scanned so the
-/// preview never waits on detection to show, and the buttons grayed out
-/// because the after-capture action already did their work.
+/// preview never waits on detection to show, and the Save button grayed out
+/// after an automatic save so a second click cannot write a duplicate file.
 final class ScreenshotQuickPreviewModel: ObservableObject {
     @Published var qr: BarcodeDetector.Reading?
     @Published var disabledActions: Set<ScreenshotQuickPreviewController.Action> = []
@@ -69,7 +69,15 @@ final class ScreenshotQuickPreviewController {
         self.action = action
         self.shareFile = shareFile
         self.onClose = onClose
-        model.disabledActions = completedActions.intersection([.save, .copy])
+        model.disabledActions = Self.disabledActions(for: completedActions)
+    }
+
+    /// Only Save is disabled once completed so a second click cannot write a
+    /// duplicate file. Copy stays available: re-copying to the clipboard is
+    /// idempotent and lets the person recover if the pasteboard changed or a
+    /// paste target rejected the earlier copy.
+    static func disabledActions(for completedActions: Set<Action>) -> Set<Action> {
+        completedActions.intersection([.save])
     }
 
     func show() {

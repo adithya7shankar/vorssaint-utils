@@ -16,6 +16,7 @@ struct FeatureHubSettings: View {
     @ObservedObject private var router = SettingsRouter.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: Tab = .features
+    @State private var searchQuery = ""
     @State private var confirmingPreset: FeaturePreset?
     /// Tracks the feature-target request currently being revealed, so a
     /// delayed retry from an older request cannot act after a newer one has
@@ -39,6 +40,9 @@ struct FeatureHubSettings: View {
     private enum Tab { case features, permissions }
 
     private var hub: FeatureHubStrings { FeatureStrings.hub(l10n.language) }
+    private var isSearching: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -73,11 +77,12 @@ struct FeatureHubSettings: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                    if tab == .features { featureSearchField }
                     // The restart notice comes first on either tab.
                     if features.needsRestartToUnload {
                         restartCard
                     }
-                    if tab == .features {
+                    if tab == .features && !isSearching {
                         VStack(alignment: .leading, spacing: 20) {
                             summaryCard
                             neverUsedCard
@@ -86,7 +91,9 @@ struct FeatureHubSettings: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background { FeatureHubScrollAnchor() }
-                if tab == .features {
+                if tab == .features && isSearching {
+                    searchResults
+                } else if tab == .features {
                     presetsCard
                     ForEach(FeatureGroup.allCases, id: \.self) { group in
                         groupCard(group)
@@ -138,6 +145,7 @@ struct FeatureHubSettings: View {
         guard let request = router.pendingFeatureTarget else { return }
         router.consumeFeatureTarget(id: request.id)
         revealID = request.id
+        searchQuery = ""
         if tab == .permissions { tab = .features }
         expandedGroups.insert(request.feature.group)
         DispatchQueue.main.async {
@@ -176,6 +184,64 @@ struct FeatureHubSettings: View {
         } else {
             withAnimation(.easeOut(duration: 0.25)) {
                 highlightedFeature = nil
+            }
+        }
+    }
+
+    private var featureSearchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(hub.searchPlaceholder, text: $searchQuery)
+                .textFieldStyle(.plain)
+                .onExitCommand { searchQuery = "" }
+            if !searchQuery.isEmpty {
+                Button { searchQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(l10n.s.urlCleanerClearButton)
+            }
+        }
+        .padding(7)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+    }
+
+    @ViewBuilder
+    private var searchResults: some View {
+        let groups = FeatureGroup.allCases
+        let matches = groups.compactMap { group -> (group: FeatureGroup, features: [AppFeature])? in
+            let title = groupTitle(group)
+            let features = AppFeature.features(in: group).filter { feature in
+                SettingsSearchSupport.matches(query: searchQuery, title: feature.hubTitle(l10n.s, hub: hub),
+                                              keywords: [feature.hubDescription(hub), title])
+            }
+            return features.isEmpty ? nil : (group, features)
+        }
+        if matches.isEmpty {
+            Text(FeatureStrings.clipboard(l10n.language).noResults)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 90)
+        } else {
+            ForEach(matches, id: \.group) { match in
+                SettingsCard {
+                    Text(groupTitle(match.group)).font(.headline)
+                    featureRows(match.features)
+                }
+            }
+        }
+    }
+
+    private func featureRows(_ members: [AppFeature]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(members, id: \.self) { feature in
+                FeatureHubRow(feature: feature, hub: hub, isHighlighted: highlightedFeature == feature)
+                    .id(feature)
+                if feature != members.last {
+                    Divider().padding(.leading, 8)
+                }
             }
         }
     }
@@ -350,19 +416,7 @@ struct FeatureHubSettings: View {
                 }
             )) {
                 if expandedGroups.contains(group) {
-                    VStack(spacing: 0) {
-                        ForEach(members, id: \.self) { feature in
-                            FeatureHubRow(
-                                feature: feature,
-                                hub: hub,
-                                isHighlighted: highlightedFeature == feature
-                            )
-                            .id(feature)
-                            if feature != members.last {
-                                Divider().padding(.leading, 8)
-                            }
-                        }
-                    }
+                    featureRows(members)
                     if group == .monitor,
                        !FeatureVisibilitySupport.monitorFeatures.contains(where: \.isAvailable) {
                         Text(hub.monitorAllOffNote)
@@ -666,6 +720,29 @@ private struct FeatureHubRow: View {
     }
 
     var body: some View {
+        Group {
+            if feature == .finderNewFile, installed {
+                primaryRow.modifier(FinderNewFileExtensionNotice())
+            } else {
+                primaryRow
+            }
+        }
+        .padding(.vertical, 7)
+        .padding(.horizontal, 8)
+        .background(rowFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onHover { hovering = $0 }
+        .alert(hub.notchUninstallTitle, isPresented: $confirmingExtensions) {
+            Button(hub.notchUninstallWithExtensions) { flip(to: false, alongside: installedExtensions) }
+            Button(hub.notchUninstallKeepExtensions) { flip(to: false) }
+            Button(hub.presetConfirmCancel, role: .cancel) {}
+        } message: {
+            Text(String(format: hub.notchUninstallMessageFormat,
+                        installedExtensions.map { $0.hubTitle(l10n.s, hub: hub) }
+                            .joined(separator: ", ")))
+        }
+    }
+
+    private var primaryRow: some View {
         HStack(spacing: 12) {
             if opensSettings {
                 Button {
@@ -688,19 +765,6 @@ private struct FeatureHubRow: View {
             }
             metadata
             installAction
-        }
-        .padding(.vertical, 7)
-        .padding(.horizontal, 8)
-        .background(rowFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .onHover { hovering = $0 }
-        .alert(hub.notchUninstallTitle, isPresented: $confirmingExtensions) {
-            Button(hub.notchUninstallWithExtensions) { flip(to: false, alongside: installedExtensions) }
-            Button(hub.notchUninstallKeepExtensions) { flip(to: false) }
-            Button(hub.presetConfirmCancel, role: .cancel) {}
-        } message: {
-            Text(String(format: hub.notchUninstallMessageFormat,
-                        installedExtensions.map { $0.hubTitle(l10n.s, hub: hub) }
-                            .joined(separator: ", ")))
         }
     }
 
@@ -1115,6 +1179,7 @@ extension AppFeature {
         case .pastePlain: return s.pastePlainName
         case .finderCutPaste: return s.cutPasteName
         case .finderRename: return FeatureStrings.finderRename(language).hubTitle
+        case .finderNewFile: return FeatureStrings.finderNewFile(language).title
         case .shelf: return s.shelfName
         case .urlCleaner: return s.urlCleanerName
         case .diskImageInstaller:
@@ -1189,6 +1254,7 @@ extension AppFeature {
         case .pastePlain: return hub.descPastePlain
         case .finderCutPaste: return hub.descFinderCutPaste
         case .finderRename: return FeatureStrings.finderRename(L10n.shared.language).hubDescription
+        case .finderNewFile: return FeatureStrings.finderNewFile(L10n.shared.language).description
         case .shelf: return hub.descShelf
         case .urlCleaner: return hub.descURLCleaner
         case .diskImageInstaller:

@@ -1,6 +1,6 @@
 # Trimmed, no-telemetry build
 
-This branch (`trimmed-no-telemetry`) is a personal build of Vorssaint 3.4.4
+This branch (`trimmed-no-telemetry`) is a personal build of Vorssaint 3.4.6
 with everything that contacts Vorssaint's servers or GitHub on its own taken
 out, plus a few large features removed to keep the app small.
 
@@ -83,6 +83,18 @@ Brightness, monitor volume and switching displays off were already in Vorssaint,
 so Crisp's versions were not ported. Neither were virtual displays, arrangement,
 `crispctl` or Shortcuts actions. Most monitor features have only been checked
 against the built-in display so far.
+
+## Updating from upstream
+
+Upstream lives at `https://github.com/vorssaint/vorssaint-utils` (remote
+`upstream`). Merge its `main`; when it touches a removed feature, keep the
+removal. 3.4.6 came in this way. Two things from that merge to know:
+
+- `Services/Notch/NotchAppFullscreen.swift` is kept on its own: the app
+  switcher uses it to notice a fullscreen game. It has no island code.
+- New upstream additions that only served removed features (Cursor agent usage,
+  calendar permission reader, island resting glass, recorder audio on quit)
+  were left out.
 
 ## Build
 

@@ -66,6 +66,7 @@ final class MenuPanelFocus: ObservableObject {
 /// Content of the menu bar popover: keep-awake controls, the volume mixer and
 /// the system monitor.
 struct MenuPanelView: View {
+    @State private var mediaHost = MediaWorkspaceHost()
     var notchSize: CGSize? = nil
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var panelFocus = MenuPanelFocus.shared
@@ -328,7 +329,7 @@ struct MenuPanelView: View {
         case .network: if showNetwork { NetworkSection(collapsible: collapsible) }
         case .disk: if showDisk { DiskSection(collapsible: collapsible) }
         case .power: if showPower { PowerSection(collapsible: collapsible) }
-        case .utilities: UtilitiesSection(collapsible: collapsible, startCleaning: startCleaning)
+        case .utilities: UtilitiesSection(mediaHost: mediaHost, collapsible: collapsible, startCleaning: startCleaning)
         case .controls: QuickControlsSection(collapsible: collapsible)
         case .toggles: QuickTogglesSection(collapsible: collapsible)
         case .wallpaper: if showWallpaper { WallpaperSection(collapsible: collapsible) }
@@ -559,6 +560,7 @@ private enum UtilityPanelItem: String, PanelOrderItem, Identifiable {
 }
 
 struct UtilitiesSection: View {
+    let mediaHost: MediaWorkspaceHost
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var features = FeatureRuntime.shared
@@ -617,7 +619,7 @@ struct UtilitiesSection: View {
                     showHomebrewPanel = false
                 }
             } else if showMediaPanel {
-                PanelMediaView {
+                PanelMediaView(host: mediaHost) {
                     PanelInteractionState.shared.viewKeepsPopoverOpen = false
                     showMediaPanel = false
                 }
@@ -2831,7 +2833,8 @@ struct KeepAwakeCard: View {
         Group {
             if awake.isActive {
                 if awake.sessionTrigger == .automation {
-                    Text(automationStrings.activeStatus(for: awake.activeAutomationConditions))
+                    Text(automationStrings.activeStatus(for: awake.activeAutomationConditions,
+                                                        waitingForPower: awake.waitingForPower))
                 } else if let end = awake.endDate {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         Text("\(l10n.s.keepAwakeEndsIn) \(Self.remainingText(until: end))")
