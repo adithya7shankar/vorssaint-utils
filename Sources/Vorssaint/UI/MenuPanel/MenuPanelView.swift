@@ -284,7 +284,7 @@ struct MenuPanelView: View {
         case .keepAwake: return 250
         case .brightness: return 140
         case .appleLogo: return 150
-        case .displayControl: return 190
+        case .displayControl: return AppFeature.brightness.isAvailable ? 330 : 190
         case .mixer: return 250
         case .system: return 460
         case .network: return 190
@@ -315,7 +315,7 @@ struct MenuPanelView: View {
     private func section(for id: PanelSectionID, collapsible: Bool = true) -> some View {
         switch id {
         case .keepAwake: KeepAwakeCard(collapsible: collapsible)
-        case .brightness: if showBrightness { BrightnessSection(collapsible: collapsible) }
+        case .brightness: if showBrightness, id.isAvailable { BrightnessSection(collapsible: collapsible) }
         case .appleLogo: if showAppleLogo { AppleLogoSection(collapsible: collapsible) }
         case .displayControl: if showDisplayControl { DisplayControlSection(collapsible: collapsible) }
         case .mixer: if showMixer { mixerOrPrioritySection(collapsible: collapsible) }

@@ -3,12 +3,15 @@
 
 import SwiftUI
 
-/// The menu panel's Displays section: Night Shift and True Tone, each
-/// display's resolution as System Settings shows it, its refresh rate, and
-/// saved setups. Everything else is in Settings.
+/// The menu panel's Displays section: each display's brightness, power and
+/// monitor speakers, Night Shift and True Tone, each display's resolution as
+/// System Settings shows it, its refresh rate, and saved setups. Everything
+/// else is in Settings.
 struct DisplayControlSection: View {
     @ObservedObject private var service = DisplayControlService.shared
     @ObservedObject private var colors = SystemColorService.shared
+    @ObservedObject private var features = FeatureRuntime.shared
+    @AppStorage(DefaultsKey.brightnessControlEnabled) private var brightnessEnabled = false
     var collapsible = true
 
     private let strings = DisplayControlStrings.shared
@@ -16,6 +19,10 @@ struct DisplayControlSection: View {
     var body: some View {
         PanelSection(.displayControl, title: strings.title, collapsible: collapsible) {
             VStack(alignment: .leading, spacing: 10) {
+                // Brightness lives here rather than in a section of its own.
+                if AppFeature.brightness.isAvailable, brightnessEnabled {
+                    BrightnessPanelContent()
+                }
                 if colors.nightShiftAvailable || colors.trueToneAvailable {
                     VStack(alignment: .leading, spacing: 8) {
                         if colors.nightShiftAvailable {
@@ -120,3 +127,4 @@ struct DisplayControlSection: View {
         }
     }
 }
+

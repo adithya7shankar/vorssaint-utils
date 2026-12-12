@@ -99,6 +99,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // person chooses what they actually want.
         FeaturePreset.prepareFirstRunAvailability(preserving: configuredFeatureKeys)
 
+        // This build ships Displays (the Crisp port) installed. Install it
+        // once, also over an earlier seeding that left it off, so a later
+        // uninstall from Features still sticks.
+        if !UserDefaults.standard.bool(forKey: DefaultsKey.displayControlForkInstalled) {
+            UserDefaults.standard.set(true, forKey: AppFeature.displayControl.availabilityKey)
+            UserDefaults.standard.set(true, forKey: DefaultsKey.displayControlForkInstalled)
+        }
+        // Displays has no brightness control of its own: per-display sliders
+        // (DDC for monitors, software dimming otherwise) come from Brightness.
+        // Install that once too, switching its sliders on the way a Features
+        // install does unless a saved choice says otherwise.
+        if !UserDefaults.standard.bool(forKey: DefaultsKey.brightnessForkInstalled) {
+            if !AppFeature.brightness.isAvailable {
+                let saved = Bundle.main.bundleIdentifier
+                    .flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
+                AppFeature.brightness.enableOnFirstInstall(in: .standard, savedValues: saved)
+                UserDefaults.standard.set(true, forKey: AppFeature.brightness.availabilityKey)
+            }
+            UserDefaults.standard.set(true, forKey: DefaultsKey.brightnessForkInstalled)
+        }
+
         // Redo a launch at login registration the system lost. The stored
         // choice is the last thing the user expressed in the app; startup
         // never turns the item off. It runs off the main thread, since

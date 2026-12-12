@@ -55,7 +55,8 @@ struct EnergySettings: View {
                         .settingsSectionAnchor(.keepAwake, cornerRadius: 16)
                     keepAwakeOptionsCard
                 }
-                if (focus == nil || focus == .brightness), AppFeature.brightness.isAvailable {
+                if (focus == nil || focus == .brightness || brightnessOnDisplaysPage),
+                   AppFeature.brightness.isAvailable {
                     displaysCard
                         .settingsSectionAnchor(.brightness, cornerRadius: 16)
                 }
@@ -94,6 +95,12 @@ struct EnergySettings: View {
         .onChange(of: focus) { _, _ in refreshVisibleServices() }
     }
 
+    /// Brightness has no page of its own while Displays is installed; its
+    /// card opens the Displays page instead.
+    private var brightnessOnDisplaysPage: Bool {
+        focus == .displayControl && AppFeature.displayControl.isAvailable
+    }
+
     private func refreshVisibleServices() {
         if focus == nil || focus == .keepAwake {
             awake.refreshPasswordlessStatus()
@@ -101,7 +108,7 @@ struct EnergySettings: View {
         if focus == nil || focus == .extraBrightness {
             ExtraBrightnessService.shared.syncWithPreferences()
         }
-        if focus == nil || focus == .brightness {
+        if focus == nil || focus == .brightness || brightnessOnDisplaysPage {
             // Displays may have changed since launch (docked, clamshell).
             BrightnessService.shared.refresh()
         }

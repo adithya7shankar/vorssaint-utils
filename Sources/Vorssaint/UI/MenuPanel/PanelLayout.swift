@@ -105,7 +105,12 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    var isAvailable: Bool { featureGate.contains(where: \.isAvailable) }
+    /// Brightness has no section of its own while Displays is installed: its
+    /// controls are drawn at the top of the Displays section instead.
+    var isAvailable: Bool {
+        if self == .brightness, AppFeature.displayControl.isAvailable { return false }
+        return featureGate.contains(where: \.isAvailable)
+    }
 }
 
 /// Persisted panel layout: the order the sections appear in and which ones are

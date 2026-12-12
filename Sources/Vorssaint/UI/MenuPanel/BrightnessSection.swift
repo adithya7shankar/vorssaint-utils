@@ -8,17 +8,30 @@ import SwiftUI
 /// in System Settings or on the monitor itself are picked up.
 struct BrightnessSection: View {
     @ObservedObject private var l10n = L10n.shared
+    var collapsible = true
+
+    var body: some View {
+        PanelSection(.brightness, title: FeatureStrings.brightness(l10n.language).pageTitle,
+                     collapsible: collapsible) {
+            BrightnessPanelContent()
+        }
+    }
+}
+
+/// The Brightness section's card: display sliders, power, dimming choice,
+/// monitor speakers, keyboard light and options. Drawn on its own section,
+/// or at the top of Displays when that feature is installed.
+struct BrightnessPanelContent: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = BrightnessService.shared
     @ObservedObject private var permissions = Permissions.shared
     @AppStorage(DefaultsKey.brightnessOSDEnabled) private var brightnessOSDEnabled = false
     @AppStorage(DefaultsKey.brightnessKeysEnabled) private var brightnessKeysEnabled = false
     @State private var optionsExpanded = false
-    var collapsible = true
 
     private var strings: BrightnessFeatureStrings { FeatureStrings.brightness(l10n.language) }
 
     var body: some View {
-        PanelSection(.brightness, title: strings.pageTitle, collapsible: collapsible) {
             VStack(alignment: .leading, spacing: 10) {
                 if service.displays.isEmpty {
                     Text(strings.noDisplays)
@@ -33,6 +46,27 @@ struct BrightnessSection: View {
                     Text(displayControlFailureText(failure, strings: strings))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.red)
+                }
+                // Without Accessibility the key tap cannot run, so the keys
+                // silently stay with macOS. Say so here, not only in Options.
+                if brightnessKeysEnabled, !permissions.accessibility {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                            .frame(width: 16)
+                        Text(strings.keysToggle)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        Spacer(minLength: 4)
+                        Button(l10n.s.permissionOpenSettings) {
+                            permissions.openAccessibilitySettings()
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 10.5, weight: .medium))
+                    }
+                    .help(strings.keysCaption)
                 }
                 if service.keyboardLightEnabled != nil {
                     Divider()
@@ -62,7 +96,6 @@ struct BrightnessSection: View {
                 service.refresh()
                 service.refreshKeyboardLight()
             }
-        }
     }
 
     private var optionsDisclosure: some View {

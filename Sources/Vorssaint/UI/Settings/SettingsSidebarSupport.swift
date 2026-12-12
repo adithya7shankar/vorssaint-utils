@@ -41,6 +41,8 @@ enum SettingsSidebarSupport {
             let destination = feature.settingsDestination
             guard destination.page == page, destination.sectionAnchor != nil,
                   isAvailable(feature) else { continue }
+            // Brightness is drawn on the Displays page when that is installed.
+            if feature == .brightness, isAvailable(.displayControl) { continue }
             rows.append(SettingsSidebarItem(id: .feature(feature),
                                             destination: destination,
                                             title: featureTitle(feature),

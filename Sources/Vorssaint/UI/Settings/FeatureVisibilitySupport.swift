@@ -337,7 +337,9 @@ extension AppFeature {
         case .keepAwake:
             return FeatureSettingsDestination(.energy, sectionAnchor: .keepAwake)
         case .brightness:
-            return FeatureSettingsDestination(.energy, sectionAnchor: .brightness)
+            // Folded into Displays while that feature is installed.
+            return FeatureSettingsDestination(
+                .energy, sectionAnchor: AppFeature.displayControl.isAvailable ? .displayControl : .brightness)
         case .extraBrightness:
             return FeatureSettingsDestination(.energy, sectionAnchor: .extraBrightness)
         case .bluetoothSleep:
