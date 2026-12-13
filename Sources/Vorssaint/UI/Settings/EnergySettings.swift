@@ -451,11 +451,12 @@ struct EnergySettings: View {
                 DisplayRenameButton(display: display, language: l10n.language)
             }
             if display.isActive, display.method != nil {
-                Slider(value: Binding(get: { display.brightness },
-                                      set: { BrightnessService.shared.setBrightness(
-                                          $0, for: display.id,
-                                          showOSD: brightnessOSDEnabled) }),
-                       in: 0...1)
+                let level = Binding(get: { display.brightness },
+                                    set: { BrightnessService.shared.setBrightness(
+                                        $0, for: display.id,
+                                        showOSD: brightnessOSDEnabled) })
+                Slider(value: level, in: 0...1)
+                    .overlay(SliderScrollArea(value: level, range: 0...1))
                     .disabled(brightness.isDisplayPending(display.id))
                     .accessibilityLabel(display.label)
                 Text("\(Int((display.brightness * 100).rounded()))%")

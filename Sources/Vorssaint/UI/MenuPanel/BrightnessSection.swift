@@ -173,6 +173,8 @@ struct BrightnessPanelContent: View {
             if display.isActive, display.method != nil {
                 Slider(value: brightnessBinding(display), in: 0...1)
                     .controlSize(.small)
+                    // Scroll over the bar to set it without dragging, as the mixer does.
+                    .overlay(SliderScrollArea(value: brightnessBinding(display), range: 0...1))
                     .disabled(service.isDisplayPending(display.id))
                     .accessibilityLabel(display.label)
             }
@@ -204,6 +206,7 @@ struct BrightnessPanelContent: View {
             Slider(value: keyboardLightBinding, in: 0...1,
                    onEditingChanged: service.keyboardLightDragChanged)
                 .controlSize(.small)
+                .overlay(SliderScrollArea(value: keyboardLightBinding, range: 0...1))
                 .accessibilityLabel(strings.keyboardLight)
         }
     }
@@ -248,12 +251,9 @@ struct MonitorSpeakerVolumeRow: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 16)
             }
-            Slider(value: Binding(get: { audio.volume }, set: { volume in
-                let request = feedback.request()
-                BrightnessService.shared.requestSpeakers(.set(volume: volume, muted: nil),
-                                                         target: audio.target, sliderFeedback: request)
-            }), in: 0...1, onEditingChanged: feedback.editingChanged)
+            Slider(value: volumeBinding, in: 0...1, onEditingChanged: feedback.editingChanged)
                 .controlSize(compact ? .small : .regular)
+                .overlay(SliderScrollArea(value: volumeBinding, range: 0...1))
                 .accessibilityLabel("\(displayName) \(strings.volumeLabel)")
             Text("\(Int((audio.volume * 100).rounded()))%")
                 .font(compact ? .system(size: 10, weight: .semibold).monospacedDigit() : .body.monospacedDigit())
@@ -263,6 +263,16 @@ struct MonitorSpeakerVolumeRow: View {
         }
         .onChange(of: audio.target) { _, _ in feedback.cancel() }
         .onDisappear { feedback.cancel() }
+    }
+
+    /// Shared by the drag and the scroll wheel; a scroll step is a request
+    /// with no drag around it, like an arrow key.
+    private var volumeBinding: Binding<Double> {
+        Binding(get: { audio.volume }, set: { volume in
+            let request = feedback.request()
+            BrightnessService.shared.requestSpeakers(.set(volume: volume, muted: nil),
+                                                     target: audio.target, sliderFeedback: request)
+        })
     }
 }
 

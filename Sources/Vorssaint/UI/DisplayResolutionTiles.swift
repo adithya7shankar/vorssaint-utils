@@ -11,7 +11,15 @@ struct DisplayResolutionTiles: View {
     /// The menu panel's smaller type.
     var compact = false
     @ObservedObject private var service = DisplayControlService.shared
+    /// Opens with every resolution listed (previews and snapshots).
+    var showsAllInitially = false
     @State private var showsAll = false
+    @State private var hovered: DisplayModeOption.ID?
+
+    /// Rows shown before the full list scrolls inside its own frame, so an
+    /// external monitor's few dozen modes do not stretch the panel.
+    private var visibleRows: Int { compact ? 8 : 12 }
+    private var rowHeight: CGFloat { compact ? 20 : 22 }
 
     private let strings = DisplayControlStrings.shared
 
@@ -39,18 +47,15 @@ struct DisplayResolutionTiles: View {
                     .frame(maxWidth: .infinity, alignment: .center)
             }
             DisclosureGroup(isExpanded: $showsAll) {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(display.allResolutionChoices) { mode in
-                        allRow(mode)
-                    }
-                }
-                .padding(.top, 4)
-                .disabled(busy)
+                allResolutions
+                    .padding(.top, 4)
+                    .disabled(busy)
             } label: {
                 Text(strings.showAllResolutions)
                     .font(.system(size: compact ? 11 : 12))
             }
         }
+        .onAppear { if showsAllInitially { showsAll = true } }
     }
 
     // MARK: - Tiles
@@ -77,9 +82,12 @@ struct DisplayResolutionTiles: View {
                 .aspectRatio(aspect, contentMode: .fit)
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 4 : 5)
-                        .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.15),
+                        .strokeBorder(selected ? Color.accentColor
+                                      : Color.primary.opacity(hovered == mode.id ? 0.4 : 0.15),
                                       lineWidth: selected ? 2 : 1)
                 )
+                .scaleEffect(hovered == mode.id && !selected ? 1.04 : 1)
+                .animation(.easeOut(duration: 0.12), value: hovered)
                 Text(caption(index: index, count: count, isDefault: isDefault))
                     .font(.system(size: compact ? 9 : 10, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? .primary : .secondary)
@@ -90,6 +98,9 @@ struct DisplayResolutionTiles: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { hovered = mode.id } else if hovered == mode.id { hovered = nil }
+        }
         .help(mode.sizeLabel)
     }
 
@@ -106,6 +117,54 @@ struct DisplayResolutionTiles: View {
     }
 
     // MARK: - All resolutions
+
+    /// Short lists sit inline; longer ones scroll in a fixed frame that
+    /// opens on the current mode instead of the top of the list.
+    @ViewBuilder private var allResolutions: some View {
+        let choices = display.allResolutionChoices
+        let rows = VStack(alignment: .leading, spacing: 0) {
+            ForEach(choices) { mode in
+                allRow(mode).id(mode.id)
+            }
+        }
+        if choices.count <= visibleRows {
+            rows
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    rows.padding(.trailing, 10)
+                }
+                .frame(height: rowHeight * CGFloat(visibleRows))
+                .scrollIndicators(.visible)
+                .mask(scrollFade)
+                .onAppear { scrollToCurrent(proxy, in: choices, animated: false) }
+                .onChange(of: display.current?.id) { _, _ in
+                    scrollToCurrent(proxy, in: choices, animated: true)
+                }
+            }
+        }
+    }
+
+    /// Soft top and bottom edges say the list goes on past the frame. A
+    /// mask rather than a painted gradient, so it suits the panel's cards
+    /// and the Settings window alike.
+    private var scrollFade: some View {
+        LinearGradient(stops: [.init(color: .clear, location: 0),
+                               .init(color: .black, location: 0.08),
+                               .init(color: .black, location: 0.92),
+                               .init(color: .clear, location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    private func scrollToCurrent(_ proxy: ScrollViewProxy, in choices: [DisplayModeOption], animated: Bool) {
+        guard let current = display.current,
+              let match = choices.first(where: { $0.sameShape(as: current) }) else { return }
+        if animated {
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(match.id, anchor: .center) }
+        } else {
+            proxy.scrollTo(match.id, anchor: .center)
+        }
+    }
 
     private func allRow(_ mode: DisplayModeOption) -> some View {
         let selected = display.current.map { mode.sameShape(as: $0) } ?? false
@@ -129,9 +188,22 @@ struct DisplayResolutionTiles: View {
                     Text(strings.lowResolutionTag).font(.system(size: compact ? 9 : 10)).foregroundStyle(.secondary)
                 }
             }
-            .padding(.vertical, 2)
+            .padding(.horizontal, 4)
+            .frame(height: rowHeight)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(rowFill(selected: selected, hovered: hovered == mode.id))
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { hovered = mode.id } else if hovered == mode.id { hovered = nil }
+        }
+    }
+
+    private func rowFill(selected: Bool, hovered: Bool) -> Color {
+        if selected { return Color.accentColor.opacity(0.16) }
+        return hovered ? Color.primary.opacity(0.07) : .clear
     }
 }

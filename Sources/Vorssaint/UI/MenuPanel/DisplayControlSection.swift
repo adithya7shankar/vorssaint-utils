@@ -85,6 +85,12 @@ struct DisplayControlSection: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 4)
+                // A mode switch takes a moment while the display retimes.
+                if service.busy.contains(display.id) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .transition(.opacity)
+                }
                 if display.refreshChoices.count > 1 {
                     Menu(display.current?.refreshLabel ?? "—") {
                         ForEach(display.refreshChoices) { mode in
@@ -109,6 +115,7 @@ struct DisplayControlSection: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelCard()
+        .animation(.easeOut(duration: 0.15), value: service.busy.contains(display.id))
     }
 
     private func toggle(_ title: String, symbol: String, isOn: Binding<Bool>) -> some View {

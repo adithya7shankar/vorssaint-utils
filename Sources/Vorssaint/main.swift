@@ -25,6 +25,11 @@ if CommandLine.arguments.contains("--uninstall") {
     Uninstaller.runAndExit()
 }
 
+#if DEBUG
+// Xcode builds only: draws the Displays UI to PNGs and exits.
+MainActor.assumeIsolated { DisplayPreviewSnapshots.runIfRequestedAndExit() }
+#endif
+
 #if VORSSAINT_DEVELOPMENT
 // A probe mode on its own would otherwise launch the whole app, and TCC kills
 // that from a shell whose host app lacks a Bluetooth usage description. The
