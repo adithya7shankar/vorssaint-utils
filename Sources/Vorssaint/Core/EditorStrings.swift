@@ -23,6 +23,9 @@ struct EditorStrings {
         case .zhHans: return Self(layout: "布局", reorderHint: "拖动以排序。点击勾选标记来显示或隐藏。", openFeatures: "打开功能")
         case .zhTW: return Self(layout: "佈局", reorderHint: "拖移以排序。按一下勾選標記來顯示或隱藏。", openFeatures: "開啟功能")
         case .zhHK: return Self(layout: "佈局", reorderHint: "拖移以排序。按一下勾選標記來顯示或隱藏。", openFeatures: "開啟功能")
+        case .nl: return Self(layout: "Indeling", reorderHint: "Sleep om de volgorde te wijzigen. Klik op het vinkje om te tonen of te verbergen.", openFeatures: "Open Functies")
+        case .ca: return Self(layout: "Disposició", reorderHint: "Arrossega per reordenar. Fes clic a la marca de selecció per mostrar o ocultar.", openFeatures: "Obre Funcions")
+        case .cs: return Self(layout: "Rozložení", reorderHint: "Přetažením změníte pořadí. Kliknutím na fajfku zobrazíte nebo skryjete.", openFeatures: "Otevřít Funkce")
         case .uk: return Self(layout: "Розкладка", reorderHint: "Перетягуйте, щоб змінити порядок. Натисніть галочку, щоб показати або сховати.", openFeatures: "Відкрити Функції")
         }
     }

@@ -19,6 +19,9 @@ enum MediaGIFStrings {
         case .zhHans: return "GIF 最长为 %d 秒"
         case .zhTW: return "GIF 長度最多 %d 秒"
         case .zhHK: return "GIF 最長 %d 秒"
+        case .nl: return "Een GIF kan maximaal %d seconden lang zijn"
+        case .ca: return "Un GIF pot durar com a màxim %d segons"
+        case .cs: return "Maximální délka GIF: %d s"
         case .uk: return "GIF може тривати щонайбільше %d с"
         }
     }

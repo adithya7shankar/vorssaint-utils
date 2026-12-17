@@ -1,6 +1,6 @@
 # Trimmed, no-telemetry build
 
-This branch (`trimmed-no-telemetry`) is a personal build of Vorssaint 3.4.4
+This branch (`trimmed-no-telemetry`) is a personal build of Vorssaint 3.4.6
 with everything that contacts Vorssaint's servers or GitHub on its own taken
 out, plus a few large features removed to keep the app small.
 
@@ -41,6 +41,14 @@ out, plus a few large features removed to keep the app small.
 - Homebrew actions and its analytics *read* API (download counts).
 - Network speed test (`speed.cloudflare.com`).
 - Radial menu link slices load the linked site's favicon.
+
+## Merging upstream
+
+3.4.6 was merged in with the removals above kept: files of removed features stay
+deleted, and upstream code that reached into them was cut back. Upstream's new
+Finder "New File" extension came along (it makes no network requests). Its app
+switcher's full-screen check, which lived with the Dynamic Island, now sits in
+`Services/Switcher/AppFullscreenDetection.swift`.
 
 ## Added: Apple Logo
 

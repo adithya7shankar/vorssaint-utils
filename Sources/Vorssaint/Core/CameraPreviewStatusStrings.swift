@@ -19,6 +19,9 @@ enum CameraPreviewStatusStrings {
         case .zhHans: return ("无法启动摄像头，请尝试重新打开。", "打开摄像头")
         case .zhTW: return ("無法啟動相機，請嘗試重新打開。", "打開相機")
         case .zhHK: return ("無法啟動相機，請嘗試重新開啟。", "開啟相機")
+        case .nl: return ("De camera kon niet starten. Probeer deze opnieuw te openen.", "Open camera")
+        case .ca: return ("No s’ha pogut iniciar la càmera. Prova de tornar a obrir-la.", "Obre la càmera")
+        case .cs: return ("Kameru se nepodařilo spustit. Zkuste ji otevřít znovu.", "Otevřít kameru")
         case .uk: return ("Не вдалося запустити камеру. Спробуйте відкрити її знову.", "Відкрити камеру")
         }
     }

@@ -126,6 +126,13 @@ final class QuickTogglesService: ObservableObject {
         alert.informativeText = strings.emptyTrashConfirmMessage
         alert.addButton(withTitle: strings.emptyTrashConfirmButton)
         alert.addButton(withTitle: L10n.shared.s.uninstallerCancel)
+        // The menu panel waits behind this confirmation as it does behind its
+        // other ones, so a click in another app meanwhile does not close it
+        // under the alert. A hold that was already in place stays as it was.
+        let interaction = PanelInteractionState.shared
+        let heldBefore = interaction.isPresentingPopoverModal
+        interaction.isPresentingPopoverModal = true
+        defer { interaction.isPresentingPopoverModal = heldBefore }
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         emptyTrashConfirmed()

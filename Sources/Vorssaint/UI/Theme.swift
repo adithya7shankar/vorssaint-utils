@@ -55,6 +55,17 @@ extension EnvironmentValues {
         get { self[NotchPresentationKey.self] }
         set { self[NotchPresentationKey.self] = newValue }
     }
+
+    /// Upstream marks views drawn as an island preview in Settings. This
+    /// build has no island, so it is always false.
+    var notchSettingsPreview: Bool {
+        get { self[NotchSettingsPreviewKey.self] }
+        set { self[NotchSettingsPreviewKey.self] = newValue }
+    }
+}
+
+private struct NotchSettingsPreviewKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 enum PanelSurface {
