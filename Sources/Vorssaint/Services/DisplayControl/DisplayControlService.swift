@@ -144,15 +144,31 @@ final class DisplayControlService: ObservableObject {
 
     // MARK: - Reading
 
-    func refresh() {
+    /// Screen notifications, wake and explicit changes rebuild the catalog.
+    /// Reopening a page only needs the live settings if the mode is unchanged.
+    func refresh(reuseModes: Bool = false) {
         guard running else { return }
-        displays = Self.activeDisplayIDs().map(read)
+        let updated = Self.activeDisplayIDs().map { id in
+            read(id, reusing: reuseModes ? displays.first { $0.id == id } : nil)
+        }
+        if updated != displays { displays = updated }
         SystemColorService.shared.refresh()
     }
 
-    private func read(_ id: CGDirectDisplayID) -> ControlledDisplay {
+    private func read(_ id: CGDirectDisplayID, reusing previous: ControlledDisplay? = nil) -> ControlledDisplay {
         let uuid = Self.uuid(for: id) ?? "\(id)"
-        let modes = DisplayModeCatalog.allModes(for: id)
+        let rotation = Int(CGDisplayRotation(id).rounded()) % 360
+        let modes: [DisplayModeOption]
+        let current: DisplayModeOption?
+        if let previous, previous.uuid == uuid, previous.rotation == rotation,
+           !previous.modes.isEmpty, let cached = previous.current,
+           CGDisplayCopyDisplayMode(id)?.ioDisplayModeID == cached.id {
+            modes = previous.modes
+            current = cached
+        } else {
+            modes = DisplayModeCatalog.allModes(for: id)
+            current = DisplayModeCatalog.currentMode(for: id, in: modes)
+        }
         let panel = mpDisplay(for: id)
         let isBuiltIn = CGDisplayIsBuiltin(id) != 0
         let hdrSupported = !isBuiltIn && (panel?.value(forKey: "hasHDRModes") as? Bool) == true
@@ -173,8 +189,7 @@ final class DisplayControlService: ObservableObject {
         return ControlledDisplay(
             id: id, uuid: uuid, name: Self.name(for: id, builtIn: isBuiltIn),
             isBuiltIn: isBuiltIn, vendor: vendor, product: product,
-            modes: modes, current: DisplayModeCatalog.currentMode(for: id, in: modes),
-            rotation: Int(CGDisplayRotation(id).rounded()) % 360,
+            modes: modes, current: current, rotation: rotation,
             hdrSupported: hdrSupported,
             hdrOn: hdrSupported && (panel?.value(forKey: "preferHDRModes") as? Bool) == true,
             referenceModes: referenceModes, activeReferenceMode: activeReference,

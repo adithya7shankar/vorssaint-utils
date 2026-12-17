@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "Impostazioni",
         panelQuit: "Esci",
+        panelNoSections: "Attiva le sezioni del pannello nelle impostazioni.",
         panelHotkeyHint: "La scorciatoia attiva/disattiva",
 
         keepAwakeTitle: "Mantieni attivo",

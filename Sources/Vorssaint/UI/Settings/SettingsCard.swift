@@ -3,9 +3,7 @@
 
 import SwiftUI
 
-/// One rounded group of related controls on a redesigned Settings page, with
-/// an optional heading. The same card the Dynamic Island page draws, so the
-/// pages read as one design.
+/// A native macOS group of related settings with an optional heading.
 struct SettingsCard<Content: View>: View {
     let title: String?
     let content: Content
@@ -16,15 +14,16 @@ struct SettingsCard<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            if let title {
-                Text(title).font(.headline)
+        GroupBox {
+            VStack(alignment: .leading, spacing: 13) {
+                if let title {
+                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                }
+                content
             }
-            content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(6)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -81,11 +80,12 @@ struct SettingsRow<Accessory: View>: View {
     private var iconTile: some View {
         if let symbol {
             Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .font(.body.weight(.medium))
+                .imageScale(.large)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.tint)
                 .frame(width: 26, height: 26)
-                .background(Color.accentColor.opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
         } else {
             // The menu bar draws the glyph white on a dark bar; the badge keeps
             // that pairing so it reads as the same icon in both appearances.

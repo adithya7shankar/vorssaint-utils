@@ -202,6 +202,7 @@ struct Strings {
     // MARK: Panel — header & footer
     let panelSettings: String
     let panelQuit: String
+    let panelNoSections: String
     let panelHotkeyHint: String
 
     // MARK: Panel — keep awake card
@@ -1402,6 +1403,7 @@ extension Strings {
 
         panelSettings: "Ajustes",
         panelQuit: "Sair",
+        panelNoSections: "Ative as seções do painel nos Ajustes.",
         panelHotkeyHint: "Atalho alterna",
 
         keepAwakeTitle: "Manter acordado",
@@ -2551,6 +2553,7 @@ extension Strings {
 
         panelSettings: "Settings",
         panelQuit: "Quit",
+        panelNoSections: "Enable panel sections in Settings.",
         panelHotkeyHint: "Shortcut toggles",
 
         keepAwakeTitle: "Keep awake",

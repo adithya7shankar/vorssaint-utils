@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "Nastavenia",
         panelQuit: "Ukončiť",
+        panelNoSections: "Povoľte sekcie panela v nastaveniach.",
         panelHotkeyHint: "Skratka prepína",
 
         keepAwakeTitle: "Bdelý režim",

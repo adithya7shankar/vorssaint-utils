@@ -5,16 +5,12 @@ import AppKit
 import Combine
 import SwiftUI
 
-extension Notification.Name {
-    static let menuPanelWillShow = Notification.Name("VorssaintMenuPanelWillShow")
-}
-
 struct MenuPanelFocusRequest: Equatable {
     let target: MenuPanelFocusTarget
     let serial: Int
 }
 
-enum MenuPanelFocusTarget: Equatable {
+enum MenuPanelFocusTarget: Hashable {
     case normal
     case section(PanelSectionID)
     case metric(MetricDetailKind)
@@ -88,14 +84,13 @@ struct MenuPanelView: View {
     @AppStorage(DefaultsKey.panelShowToggles) private var showToggles = true
     @AppStorage(DefaultsKey.panelShowWallpaper) private var showWallpaper = true
     @AppStorage(DefaultsKey.panelSectionOrder) private var sectionOrderRaw = ""
-    @State private var navigableContentHeight: CGFloat = 0
-    @State private var metricContentHeight: CGFloat = 0
+    @State private var contentHeights: [MenuPanelFocusTarget: CGFloat] = [:]
     @State private var selectedSection: PanelSectionID = PanelLayout.order.first ?? .keepAwake
     @State private var selectedMetric: MetricDetailKind?
     @FocusState private var focusedSection: PanelSectionID?
 
-    /// Cap the panel to the usable screen height so it never overflows the menu
-    /// bar; taller content scrolls inside. Measured against the display the
+    /// Keep the navigation and footer within reach when a section is long.
+    /// The screen cap is measured against the display the
     /// menu bar icon is on, which is not always the one holding the key window.
     /// The popover's window is the panel plus 13 pt for the arrow and 13 pt
     /// below it, and a window taller than the usable height makes AppKit open
@@ -104,58 +99,39 @@ struct MenuPanelView: View {
     private var maxHeight: CGFloat {
         let anchored = PanelInteractionState.shared.anchorScreen
             .flatMap { anchor in anchor.isStillAttached ? anchor : nil }
-        return max(360, ((anchored ?? NSScreen.withMenuBar)?.visibleFrame.height ?? 760) - 28)
+        let availableHeight = ((anchored ?? NSScreen.withMenuBar)?.visibleFrame.height ?? 760) - 28
+        return min(Layout.maximumHeight, max(220, availableHeight))
     }
 
     var body: some View {
+        // Resolve feature flags and saved order just once per render. All parts
+        // of the panel (including measurement) must agree on the same page.
+        let page = Page(sections: visibleSections, selected: selectedSection,
+                        metric: selectedMetric, embedded: notchSize != nil)
+        let visible = notchSize != nil || panelFocus.popoverIsVisible || panelFocus.isSwitchingMetricAnchor
+        let needs = visible ? page.monitorNeeds : .none
         Group {
             if let notchSize {
-                embeddedPanel(size: notchSize)
-            } else if selectedMetric != nil {
-                metricPanel
+                embeddedPanel(size: notchSize, page: page)
             } else {
-                navigablePanel
+                popoverPanel(page)
             }
         }
         .onAppear {
             applyFocus(panelFocus.request)
-            KeepAwakeManager.shared.refreshPasswordlessStatus()
-            syncMonitorSampling()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .menuPanelWillShow)) { _ in
-            syncMonitorSampling()
+            SystemMonitor.shared.setMenuPanelNeeds(needs)
         }
         .onDisappear {
             if !panelFocus.isSwitchingMetricAnchor {
                 SystemMonitor.shared.setMenuPanelNeeds(.none)
             }
         }
-        .onChange(of: monitorNeeds) { _, _ in
-            syncMonitorSampling()
+        .onChange(of: needs) { _, newNeeds in
+            SystemMonitor.shared.setMenuPanelNeeds(newNeeds)
         }
         .onChange(of: panelFocus.request) { _, request in
             applyFocus(request)
         }
-        .onChange(of: focusedSection) { _, section in
-            if let section { selectedSection = section }
-        }
-    }
-
-    private var monitorNeeds: SystemMonitorPanelNeeds {
-        if let selectedMetric {
-            return selectedMetric.monitorNeeds
-        }
-        switch activeSection {
-        case .system: return SystemMonitorPanelNeeds(system: true)
-        case .network: return SystemMonitorPanelNeeds(network: true)
-        case .disk: return SystemMonitorPanelNeeds(disk: true)
-        case .power: return SystemMonitorPanelNeeds(power: true, powerCard: true)
-        default: return .none
-        }
-    }
-
-    private func syncMonitorSampling() {
-        SystemMonitor.shared.setMenuPanelNeeds(monitorNeeds)
     }
 
     private func applyFocus(_ request: MenuPanelFocusRequest?) {
@@ -164,7 +140,7 @@ struct MenuPanelView: View {
         case .normal:
             selectedMetric = nil
         case .section(let section):
-            guard isSectionVisible(section) else { return }
+            guard PanelLayout.isVisibleInPanel(section) else { return }
             selectedMetric = nil
             selectedSection = section
             focusedSection = section
@@ -175,69 +151,139 @@ struct MenuPanelView: View {
         }
     }
 
-    /// Uses the same sections and actions inside an existing surface. The
-    /// host already supplies the title and material; one native scroll view
-    /// keeps long sections usable without nesting two scroll regions.
-    private func embeddedPanel(size: CGSize) -> some View {
-        VStack(spacing: 12) {
-            Group {
-                if let selectedMetric { metricNavigationHeader(selectedMetric) }
-                else { sectionNavigation }
-            }
-            .frame(height: 38)
-            OverlayScrollView(measuredHeight: $navigableContentHeight) {
-                Group {
-                    if let selectedMetric { MetricDetailView(kind: selectedMetric) }
-                    else { section(for: activeSection, collapsible: false) }
+    private enum Layout {
+        static let width: CGFloat = 356
+        static let maximumHeight: CGFloat = 660
+        static let inset: CGFloat = 14
+        static let spacing: CGFloat = 10
+        static let headerHeight: CGFloat = 34
+        static let footerHeight: CGFloat = 32
+        static let navigationRowHeight: CGFloat = 32
+        static let navigationInset: CGFloat = 4
+        static let navigationGap: CGFloat = 3
+        static let maxNavigationColumns = 7
+    }
+
+    private struct Page {
+        let selection: PanelSectionID?
+        let route: MenuPanelFocusTarget
+        let rows: [[PanelSectionID]]
+
+        init(sections: [PanelSectionID], selected: PanelSectionID, metric: MetricDetailKind?, embedded: Bool) {
+            selection = sections.contains(selected) ? selected : sections.first
+            if let metric {
+                route = .metric(metric)
+                rows = []
+            } else if let selection {
+                route = .section(selection)
+                if embedded || sections.count <= Layout.maxNavigationColumns {
+                    rows = [sections]
+                } else {
+                    let split = (sections.count + 1) / 2
+                    rows = [Array(sections.prefix(split)), Array(sections.dropFirst(split))]
                 }
-                .frame(width: size.width)
-                .environment(\.notchPresentation, true)
-                .environment(\.colorScheme, .dark)
+            } else {
+                route = .normal
+                rows = []
             }
-            .frame(width: size.width, height: max(0, size.height - 96))
+        }
+
+        var navigationHeight: CGFloat {
+            if case .metric = route { return Layout.navigationRowHeight }
+            guard !rows.isEmpty else { return 0 }
+            return CGFloat(rows.count) * Layout.navigationRowHeight
+                + CGFloat(rows.count - 1) * Layout.navigationGap + 2 * Layout.navigationInset
+        }
+
+        var monitorNeeds: SystemMonitorPanelNeeds {
+            switch route {
+            case .metric(let metric): return metric.monitorNeeds
+            case .section(.system): return SystemMonitorPanelNeeds(system: true)
+            case .section(.network): return SystemMonitorPanelNeeds(network: true)
+            case .section(.disk): return SystemMonitorPanelNeeds(disk: true)
+            case .section(.power): return SystemMonitorPanelNeeds(power: true, powerCard: true)
+            default: return .none
+            }
+        }
+    }
+
+    private func measuredHeight(for route: MenuPanelFocusTarget) -> Binding<CGFloat> {
+        Binding(
+            get: { contentHeights[route] ?? 0 },
+            set: { contentHeights[route] = $0 }
+        )
+    }
+
+    private func embeddedPanel(size: CGSize, page: Page) -> some View {
+        VStack(spacing: 12) {
+            navigation(page)
+                .frame(height: 38)
+            scrollContent(route: page.route, width: size.width, height: max(0, size.height - 94))
             footer
         }
         .frame(width: size.width, height: size.height, alignment: .top)
     }
 
-    private var navigablePanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            sectionNavigation
+    private func popoverPanel(_ page: Page) -> some View {
+        let navigationHeight = page.navigationHeight
+        let chromeHeight = 2 * Layout.inset + 3 * Layout.spacing
+            + Layout.headerHeight + navigationHeight + Layout.footerHeight
+        let contentWidth = Layout.width - 2 * Layout.inset
+        let measured = contentHeights[page.route] ?? estimatedContentHeight(for: page.selection)
+        let scrollHeight = min(max(1, measured), maxHeight - chromeHeight)
 
-            OverlayScrollView(measuredHeight: $navigableContentHeight) {
-                VStack(alignment: .leading, spacing: 12) {
-                    section(for: activeSection, collapsible: false)
-                }
-                .frame(width: 308)
-            }
-            .frame(width: 308, height: navigableScrollHeight)
-
+        return VStack(alignment: .leading, spacing: Layout.spacing) {
+            MenuPanelHeader()
+                .frame(height: Layout.headerHeight)
+            navigation(page)
+                .frame(height: navigationHeight)
+            scrollContent(route: page.route, width: contentWidth, height: scrollHeight)
             footer
         }
-        .padding(12)
-        .frame(width: 332, height: navigablePanelHeight)
+        .padding(Layout.inset)
+        .frame(width: Layout.width)
         .panelGlassSurface()
     }
 
-    private var metricPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-
-            if let selectedMetric {
-                metricNavigationHeader(selectedMetric)
-                OverlayScrollView(measuredHeight: $metricContentHeight) {
-                    MetricDetailView(kind: selectedMetric)
-                        .frame(width: 308)
+    private func scrollContent(route: MenuPanelFocusTarget, width: CGFloat, height: CGFloat) -> some View {
+        OverlayScrollView(measuredHeight: measuredHeight(for: route)) {
+            Group {
+                switch route {
+                case .metric(let metric):
+                    MetricDetailView(kind: metric)
+                case .section(let sectionID):
+                    section(for: sectionID, collapsible: false)
+                case .normal:
+                    Text(l10n.s.panelNoSections)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 64)
                 }
-                .frame(width: 308, height: metricScrollHeight)
             }
-
-            footer
+            .frame(width: width, alignment: .leading)
+            .environment(\.notchPresentation, notchSize != nil)
+            .environment(\.colorScheme, notchSize == nil ? colorScheme : .dark)
         }
-        .padding(12)
-        .frame(width: 332, height: metricPanelHeight)
-        .panelGlassSurface()
+        .id(route)
+        .frame(width: width, height: height)
+    }
+
+    @ViewBuilder
+    private func navigation(_ page: Page) -> some View {
+        if case .metric(let selectedMetric) = page.route {
+            metricNavigationHeader(selectedMetric)
+        } else if !page.rows.isEmpty {
+            SectionNavigation(rows: page.rows, selection: page.selection,
+                              rowHeight: notchSize == nil ? Layout.navigationRowHeight : 30,
+                              tint: notchSize == nil ? .accentColor : .white,
+                              focusedSection: $focusedSection) { id in
+                selectedSection = id
+                focusedSection = id
+            }
+        } else {
+            Color.clear.accessibilityHidden(true)
+        }
     }
 
     /// The major sections in the user's saved order. Reading `sectionOrderRaw`
@@ -250,61 +296,37 @@ struct MenuPanelView: View {
     }
 
     private var visibleSections: [PanelSectionID] {
-        orderedSections.filter(isSectionVisible)
+        // Observe the visibility preferences once for the whole list.
+        _ = (showKeepAwake, showBrightness, brightnessEnabled, showAppleLogo, showDisplayControl,
+             showMixer, showSystem, showNetwork, showDisk, showPower, showFanControl, showUtilities,
+             showControls, showToggles, showWallpaper)
+        return orderedSections.filter(PanelLayout.isVisibleInPanel)
     }
 
-    private var activeSection: PanelSectionID {
-        visibleSections.contains(selectedSection) ? selectedSection : (visibleSections.first ?? .keepAwake)
-    }
+    private func estimatedContentHeight(for activeSection: PanelSectionID?) -> CGFloat {
+        if let selectedMetric {
+            switch selectedMetric {
+            case .cpu, .gpu, .memory: return 430
+            case .network: return 330
+            case .disk, .battery, .power: return 360
+            case .fan, .connectedDevices: return 240
+            }
+        }
 
-    private var navigableScrollHeight: CGFloat {
-        let measured = navigableContentHeight == 0 ? estimatedNavigableContentHeight : navigableContentHeight
-        return min(measured, max(80, maxHeight - navigableChromeHeight))
-    }
-
-    private var navigablePanelHeight: CGFloat {
-        min(maxHeight, max(220, navigableScrollHeight + navigableChromeHeight))
-    }
-
-    private var metricScrollHeight: CGFloat {
-        let measured = metricContentHeight == 0 ? estimatedMetricContentHeight : metricContentHeight
-        return min(measured, max(80, maxHeight - navigableChromeHeight))
-    }
-
-    private var metricPanelHeight: CGFloat {
-        min(maxHeight, max(220, metricScrollHeight + navigableChromeHeight))
-    }
-
-    private var navigableChromeHeight: CGFloat {
-        180
-    }
-
-    private var estimatedNavigableContentHeight: CGFloat {
         switch activeSection {
-        case .keepAwake: return 250
+        case .keepAwake: return 285
         case .brightness: return 140
         case .appleLogo: return 150
         case .displayControl: return AppFeature.brightness.isAvailable ? 330 : 190
         case .mixer: return 250
         case .system: return 460
         case .network: return 190
-        case .disk: return 360
+        case .disk, .controls: return 360
         case .power: return 170
         case .utilities: return 500
-        case .controls: return 360
         case .toggles: return 420
         case .wallpaper: return 480
-        }
-    }
-
-    private var estimatedMetricContentHeight: CGFloat {
-        guard let selectedMetric else { return 320 }
-        switch selectedMetric {
-        case .cpu, .gpu, .memory: return 430
-        case .network: return 330
-        case .disk: return 360
-        case .battery, .power: return 360
-        case .fan, .connectedDevices: return 240
+        case nil: return 64
         }
     }
 
@@ -346,56 +368,123 @@ struct MenuPanelView: View {
         }
     }
 
-    /// The rule lives in PanelLayout; reading the @AppStorage values here is
-    /// what keeps the tabs refreshing when Settings flips one of them.
-    private func isSectionVisible(_ id: PanelSectionID) -> Bool {
-        _ = (showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork,
-             showDisk, showPower, showFanControl, showUtilities, showControls, showToggles, showWallpaper)
-        return PanelLayout.isVisibleInPanel(id)
-    }
+    private struct SectionNavigation: View {
+        let rows: [[PanelSectionID]]
+        let selection: PanelSectionID?
+        let rowHeight: CGFloat
+        let tint: Color
+        @FocusState.Binding var focusedSection: PanelSectionID?
+        let select: (PanelSectionID) -> Void
 
-    private var sectionNavigation: some View {
-        HStack(spacing: 2) {
-            ForEach(visibleSections) { id in
-                let isActive = activeSection == id
-                Button {
-                    selectedSection = id
-                    focusedSection = id
-                } label: {
-                    Image(systemName: id.symbolName)
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 30)
-                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .focused($focusedSection, equals: id)
-                .foregroundStyle(isActive ? (notchSize != nil ? Color.white : Color.accentColor) : Color.secondary.opacity(0.86))
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isActive ? navigationActiveFill : Color.clear)
-                )
-                .help(id.title(l10n.s))
-                // Icon-only tabs: VoiceOver reads the section name, not the
-                // symbol's, and hears which one is showing.
-                .accessibilityLabel(id.title(l10n.s))
-                .accessibilityAddTraits(isActive ? .isSelected : [])
-            }
+        @ObservedObject private var l10n = L10n.shared
+        @Environment(\.colorScheme) private var colorScheme
+        @Namespace private var bar
+        @State private var frames: [PanelSectionID: CGRect] = [:]
+        @GestureState private var contact: DragGesture.Value?
+
+        private func moved(_ value: DragGesture.Value) -> Bool {
+            hypot(value.translation.width, value.translation.height) >= 3
         }
-        .padding(4)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-        )
-    }
 
-    private var navigationActiveFill: Color {
-        if notchSize != nil { return .black }
-        return colorScheme == .light ? Color.accentColor.opacity(0.13) : Color.accentColor.opacity(0.20)
+        private var drag: DragGesture.Value? {
+            guard let contact, moved(contact) else { return nil }
+            return contact
+        }
+
+        var body: some View {
+            let columns = rows.first?.count ?? 0
+            let preview = drag.flatMap { target(at: $0.location) } ?? selection
+            VStack(spacing: Layout.navigationGap) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: Layout.navigationGap) {
+                        ForEach(row) { section in
+                            sectionButton(section, highlighted: section == preview)
+                        }
+                        if row.count < columns {
+                            Color.clear.frame(maxWidth: .infinity).accessibilityHidden(true)
+                        }
+                    }
+                    .frame(height: rowHeight)
+                }
+            }
+            .padding(Layout.navigationInset)
+            .coordinateSpace(name: bar)
+            .onPreferenceChange(TabFrames.self) { frames = $0 }
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($contact) { value, state, _ in
+                        if target(at: value.startLocation) != nil { state = value }
+                    }
+                    .onEnded { value in
+                        // Commit once so page height stays fixed while scrubbing.
+                        guard moved(value), target(at: value.startLocation) != nil,
+                              let id = target(at: value.location) else { return }
+                        select(id)
+                    }
+            )
+            .background {
+                GeometryReader { geometry in
+                    if let selection, let frame = frames[selection] {
+                        TabSelectionIndicator(bounds: indicatorFrame(frame, in: geometry.size),
+                                              barSize: geometry.size, tint: tint,
+                                              pressed: contact != nil, velocity: drag?.velocity ?? .zero)
+                    }
+                }
+                .clipped()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .background(PanelSurface.controlFill(for: colorScheme), in: RoundedRectangle(cornerRadius: 16))
+        }
+
+        // Include the small gaps between buttons, but never select a missing
+        // cell at the end of an uneven second row.
+        private func target(at point: CGPoint) -> PanelSectionID? {
+            let reach = Layout.navigationGap / 2
+            return frames.first { $0.value.insetBy(dx: -reach, dy: -reach).contains(point) }?.key
+        }
+
+        private func indicatorFrame(_ frame: CGRect, in size: CGSize) -> CGRect {
+            guard let drag, let start = target(at: drag.startLocation),
+                  let origin = frames[start]?.origin else { return frame }
+            // Keep the grab point under the pointer even when grabbed near an edge.
+            let inset = Layout.navigationInset
+            let x = min(max(inset, origin.x + drag.translation.width), size.width - inset - frame.width)
+            let y = min(max(inset, origin.y + drag.translation.height), size.height - inset - frame.height)
+            return CGRect(origin: CGPoint(x: x, y: y), size: frame.size)
+        }
+
+        private func sectionButton(_ id: PanelSectionID, highlighted: Bool) -> some View {
+            let title = id.title(l10n.s)
+            return Button { select(id) } label: {
+                Image(systemName: id.symbolName)
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: rowHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(SectionTabStyle(isActive: highlighted, dragging: drag != nil, tint: tint))
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: TabFrames.self, value: [id: geometry.frame(in: .named(bar))])
+                }
+            }
+            .focused($focusedSection, equals: id)
+            .focusEffectDisabled()
+            .onKeyPress(.leftArrow) { moveSelection(from: id, by: -1) }
+            .onKeyPress(.rightArrow) { moveSelection(from: id, by: 1) }
+            .help(title)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(id == selection ? .isSelected : [])
+        }
+
+        private func moveSelection(from id: PanelSectionID, by offset: Int) -> KeyPress.Result {
+            let sections = rows.flatMap { $0 }
+            guard sections.count > 1, let index = sections.firstIndex(of: id) else { return .ignored }
+            select(sections[(index + offset + sections.count) % sections.count])
+            return .handled
+        }
     }
 
     private func metricNavigationHeader(_ kind: MetricDetailKind) -> some View {
@@ -403,27 +492,23 @@ struct MenuPanelView: View {
             Button {
                 selectedMetric = nil
                 selectedSection = kind.panelSection
-                MenuPanelFocus.shared.clearMetricFocus()
+                if PanelLayout.isVisibleInPanel(kind.panelSection) {
+                    focusedSection = kind.panelSection
+                }
+                panelFocus.clearMetricFocus()
             } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 24, height: 24)
-                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                Image(systemName: "chevron.backward")
+                    .font(.body.weight(.medium))
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(PanelSurface.cardFill(for: colorScheme))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-            )
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .help(l10n.s.actionBack)
+            .accessibilityLabel(l10n.s.actionBack)
 
             Label(kind.title(l10n.s), systemImage: kind.symbolName)
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.headline)
                 .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -437,56 +522,151 @@ struct MenuPanelView: View {
         CleaningModeManager.shared.activate()
     }
 
-    private var header: some View {
-        MenuPanelHeader()
-    }
-
     private var footer: some View {
-        HStack(spacing: 8) {
-            footerButton(l10n.s.panelSettings,
-                         systemImage: "gearshape",
-                         horizontalPadding: 7) {
-                // The hosted utility's own page, or the general one from the
-                // panel's lists: the router is sticky, so it is set every time.
+        HStack {
+            Button {
                 SettingsRouter.shared.page = PanelInteractionState.shared.hostedSettingsPage ?? .general
                 appDelegate()?.openSettingsWindow()
+            } label: {
+                Label(l10n.s.panelSettings, systemImage: "gearshape")
             }
 
-            footerButton(l10n.s.panelQuit,
-                         systemImage: "power",
-                         horizontalPadding: 7) {
+            Spacer(minLength: 8)
+
+            Button {
                 NSApp.terminate(nil)
+            } label: {
+                Label(l10n.s.panelQuit, systemImage: "power")
             }
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 30)
-        .padding(.top, 4)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.regular)
+        .lineLimit(1)
+        .frame(height: Layout.footerHeight)
+    }
+}
+
+private struct TabFrames: PreferenceKey {
+    static let defaultValue: [PanelSectionID: CGRect] = [:]
+
+    static func reduce(value: inout [PanelSectionID: CGRect], nextValue: () -> [PanelSectionID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+/// A single lens lifts on contact, stretches along the drag and settles at
+/// the selected tab. The buttons above it retain keyboard and pointer input.
+private struct TabSelectionIndicator: View {
+    let bounds: CGRect
+    let barSize: CGSize
+    let tint: Color
+    let pressed: Bool
+    let velocity: CGSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var lens: CGRect {
+        guard pressed, !reduceMotion else { return bounds }
+        let x = min(abs(velocity.width) / 800, 1)
+        let y = min(abs(velocity.height) / 800, 1)
+        return bounds.insetBy(dx: -2 - 4 * x + y, dy: -2 - y + x)
     }
 
-    private func footerButton(_ title: String, systemImage: String,
-                              horizontalPadding: CGFloat = 8,
-                              action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.system(size: 11, weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .minimumScaleFactor(0.78)
-                .labelStyle(.titleAndIcon)
-                .padding(.horizontal, horizontalPadding)
-                .frame(maxWidth: .infinity, minHeight: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(notchSize != nil ? .black : PanelSurface.cardFill(for: colorScheme))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.8)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+    private var motion: Animation? {
+        guard !reduceMotion else { return nil }
+        return pressed
+            ? .interactiveSpring(duration: 0.12, extraBounce: 0.08, blendDuration: 0.04)
+            : .spring(duration: 0.36, bounce: 0.32)
+    }
+
+    var body: some View {
+        surface
+            .overlay {
+                if colorScheme == .dark {
+                    Capsule(style: .circular).strokeBorder(.white.opacity(0.42), lineWidth: 1)
+                }
+            }
+            .modifier(TabLensFrame(rect: lens, barSize: barSize))
+            .animation(motion, value: lens)
+    }
+
+    @ViewBuilder
+    private var surface: some View {
+#if compiler(>=6.2)
+        if #available(macOS 26.0, *), !reduceTransparency {
+            Color.clear
+                .glassEffect(.regular.tint(tint.opacity(colorScheme == .dark
+                    ? (pressed ? 0.62 : 0.48) : (pressed ? 0.26 : 0.16)))
+                    .interactive(!reduceMotion), in: Capsule(style: .circular))
+        } else {
+            solidSelection
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+#else
+        solidSelection
+#endif
+    }
+
+    private var solidSelection: some View {
+        Capsule(style: .circular)
+            .fill(Color(nsColor: .controlBackgroundColor))
+            .overlay(Capsule(style: .circular).fill(tint.opacity(colorScheme == .light ? 0.12 : 0.54)))
+    }
+}
+
+/// Interpolate the local coordinates directly so SwiftUI doesn't animate
+/// the backing layer's position relative to the resizing popover.
+private struct TabLensFrame: ViewModifier, Animatable {
+    var rect: CGRect
+    let barSize: CGSize
+
+    var animatableData: CGRect.AnimatableData {
+        get { rect.animatableData }
+        set { rect.animatableData = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        // Constrain the spring on every frame, including its overshoot.
+        let width = min(rect.width, barSize.width)
+        let height = min(rect.height, barSize.height)
+        content
+            .frame(width: width, height: height)
+            .offset(x: min(max(0, rect.minX), barSize.width - width),
+                    y: min(max(0, rect.minY), barSize.height - height))
+            .transaction { $0.animation = nil }
+    }
+}
+
+private struct SectionTabStyle: ButtonStyle {
+    let isActive: Bool
+    let dragging: Bool
+    let tint: Color
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    private var symbolColor: Color {
+        if colorScheme == .dark {
+            return isActive || hovered || isFocused ? .white : .white.opacity(0.80)
+        }
+        return isActive ? tint : (hovered || isFocused ? .primary : .secondary)
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(symbolColor)
+            .opacity(configuration.isPressed && !dragging ? 0.8 : 1)
+            .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.35)) { icon in
+                icon.scaleEffect(dragging ? (isActive ? 1.08 : 1) : (configuration.isPressed ? 0.88 : 1))
+            }
+            .overlay(alignment: .bottom) {
+                if isFocused && !isActive && !dragging {
+                    Capsule().fill(tint).frame(width: 12, height: 2).padding(.bottom, 2)
+                }
+            }
+            .onHover { hovered = $0 }
     }
 }
 
@@ -495,32 +675,62 @@ private struct MenuPanelHeader: View {
     @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        ZStack {
-            BrandMark(width: 48, tint: markTint)
-                .frame(height: 28)
+        HStack(spacing: 9) {
+            BrandMark(width: 28, tint: colorScheme == .light ? .black : .white)
+                .frame(width: 30, height: 30)
                 .accessibilityHidden(true)
 
-            if AppInfo.isBeta {
-                HStack {
-                    Text(l10n.s.betaBadgeLabel.uppercased())
-                        .font(.system(size: 9, weight: .bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.orange.opacity(0.18))
-                        .foregroundStyle(.orange)
-                        .clipShape(Capsule())
+            Text(AppInfo.name)
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
 
-                    Spacer()
-                }
+            Spacer(minLength: 0)
+
+            if AppInfo.isBeta {
+                PanelBetaBadge(text: l10n.s.betaBadgeLabel)
             }
         }
-        .frame(height: 28)
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity)
+    }
+}
+
+struct PanelButtonStyle: ButtonStyle {
+    var fill: Color = .clear
+    var cornerRadius: CGFloat = 8
+    var inset: CGFloat = 0
+    var disabledOpacity: Double = 0.5
+
+    func makeBody(configuration: Configuration) -> some View {
+        Surface(label: configuration.label, isPressed: configuration.isPressed, fill: fill,
+                cornerRadius: cornerRadius, inset: inset, disabledOpacity: disabledOpacity)
     }
 
-    private var markTint: Color {
-        colorScheme == .light ? Color(white: 0.03) : .white
+    private struct Surface<Label: View>: View {
+        let label: Label
+        let isPressed: Bool
+        let fill: Color
+        let cornerRadius: CGFloat
+        let inset: CGFloat
+        let disabledOpacity: Double
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var isHovered = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius)
+            let highlight = isEnabled ? (isPressed ? 0.15 : (isHovered ? 0.075 : 0)) : 0
+
+            label
+                .background {
+                    shape.fill(fill)
+                        .overlay { shape.fill(.primary.opacity(highlight)) }
+                        .padding(inset)
+                        .animation(reduceMotion || isPressed ? nil : .easeOut(duration: 0.14), value: highlight)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: fill)
+                }
+                .contentShape(Rectangle())
+                .opacity(isEnabled ? 1 : disabledOpacity)
+                .onHover { isHovered = $0 }
+        }
     }
 }
 
@@ -2003,8 +2213,6 @@ struct UtilityActionButton: View {
     var accessorySystemImage: String? = nil
     var accessoryAction: (() -> Void)? = nil
     let action: () -> Void
-    @State private var hovering = false
-
     var body: some View {
         Group {
             if isEditing {
@@ -2030,11 +2238,8 @@ struct UtilityActionButton: View {
                 Button(action: action) {
                     rowContent(showChevron: true)
                         .panelRowInsets()
-                        .background(PanelRowHighlight(isVisible: hovering))
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .onHover { hovering = $0 }
+                .buttonStyle(PanelButtonStyle(inset: 3))
             }
         }
         .panelRowDescription(showsCaption ? nil : caption)
@@ -2051,9 +2256,8 @@ struct UtilityActionButton: View {
     private var mainButton: some View {
         Button(action: action) {
             rowContent(showChevron: true)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelButtonStyle())
     }
 
     @ViewBuilder
@@ -2323,20 +2527,6 @@ struct PanelRowGroup<Item: Hashable, Row: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelCard(interactive: false, padded: false)
-    }
-}
-
-/// The hover fill of a tappable row, inset from the group's edges so it
-/// never crosses the rounded corners of the card around it.
-struct PanelRowHighlight: View {
-    let isVisible: Bool
-    @Environment(\.notchPresentation) private var notchPresentation
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: notchPresentation ? 14 : 7, style: .continuous)
-            .fill((notchPresentation ? Color.white : Color.primary)
-                .opacity(isVisible ? (notchPresentation ? 0.08 : 0.06) : 0))
-            .padding(notchPresentation ? 4 : 3)
     }
 }
 
@@ -2625,9 +2815,14 @@ struct KeepAwakeCard: View {
                     } else {
                         Text(chipHint)
                             .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                 }
+
+                optionRow(title: displaySleepStrings.allowDisplaySleep,
+                          caption: displaySleepStrings.allowDisplaySleepCaption,
+                          isOn: $keepAwakeAllowDisplaySleep,
+                          disabled: false)
 
                 optionsDisclosure
 
@@ -2642,6 +2837,7 @@ struct KeepAwakeCard: View {
             .panelCard()
         }
         .onAppear {
+            awake.refreshPanelStatusIfNeeded()
             defaultDuration = Defaults.sanitizedDefaultDuration(defaultDuration)
             keepAwakeIconTint = Defaults.sanitizedKeepAwakeIconTint(keepAwakeIconTint).rawValue
             keepAwakeActiveIcon = Defaults.sanitizedKeepAwakeActiveIcon(keepAwakeActiveIcon).rawValue
@@ -2650,59 +2846,35 @@ struct KeepAwakeCard: View {
     }
 
     private var optionsDisclosure: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                optionsExpanded.toggle()
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: optionsExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 12)
-                    Text(l10n.s.keepAwakeOptions)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if optionsExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
-                                        tintValue: $keepAwakeIconTint,
-                                        compact: true)
-                    compactOptionToggle(
-                        icon: "display",
-                        title: displaySleepStrings.allowDisplaySleep,
-                        isOn: $keepAwakeAllowDisplaySleep
-                    )
-                    compactOptionToggle(
-                        icon: "play.circle",
-                        title: l10n.s.keepAwakeAutoStart,
-                        isOn: $keepAwakeAutoStart
-                    )
-                    automationDisclosure
-                    compactOptionToggle(
-                        icon: "cursorarrow.motionlines",
-                        title: l10n.s.keepAwakeMouseJiggle,
-                        isOn: $keepAwakeMouseJiggle,
-                        errorText: mouseJiggleNeedsAccessibility ? mouseJiggleCaption : nil
-                    )
-                    if keepAwakeMouseJiggle {
-                        mouseJiggleIntervalRow
-                        if mouseJiggleNeedsAccessibility {
-                            Button(l10n.s.permissionRequest) {
-                                grantAccessibility()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+        DisclosureGroup(l10n.s.keepAwakeOptions, isExpanded: $optionsExpanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                KeepAwakeIconPicker(iconValue: $keepAwakeActiveIcon,
+                                    tintValue: $keepAwakeIconTint,
+                                    compact: true)
+                compactOptionToggle(
+                    icon: "play.circle",
+                    title: l10n.s.keepAwakeAutoStart,
+                    isOn: $keepAwakeAutoStart
+                )
+                automationDisclosure
+                compactOptionToggle(
+                    icon: "cursorarrow.motionlines",
+                    title: l10n.s.keepAwakeMouseJiggle,
+                    isOn: $keepAwakeMouseJiggle,
+                    errorText: mouseJiggleNeedsAccessibility ? mouseJiggleCaption : nil
+                )
+                if keepAwakeMouseJiggle {
+                    mouseJiggleIntervalRow
+                    if mouseJiggleNeedsAccessibility {
+                        Button(l10n.s.permissionRequest) {
+                            grantAccessibility()
                         }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
                 }
-                .padding(.leading, 19)
             }
+            .padding(.top, 6)
         }
     }
 
@@ -2726,9 +2898,10 @@ struct KeepAwakeCard: View {
                         .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(.tertiary)
                 }
-                .contentShape(Rectangle())
+                .padding(.horizontal, 4)
+                .frame(minHeight: 26)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PanelButtonStyle())
 
             if automationExpanded {
                 VStack(alignment: .leading, spacing: 8) {
@@ -2796,7 +2969,7 @@ struct KeepAwakeCard: View {
                 Spacer(minLength: 8)
                 Toggle(title, isOn: isOn)
                     .toggleStyle(.switch)
-                    .controlSize(.mini)
+                    .controlSize(.small)
                     .labelsHidden()
             }
             if let errorText {
@@ -2993,10 +3166,10 @@ struct KeepAwakeCard: View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 12))
+                    .font(.body)
                 if let caption {
                     Text(caption)
-                        .font(.system(size: 10))
+                        .font(.caption)
                         .foregroundStyle(captionIsError ? Color.red : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -3005,7 +3178,7 @@ struct KeepAwakeCard: View {
             Spacer(minLength: 8)
             Toggle(title, isOn: isOn)
                 .toggleStyle(.switch)
-                .controlSize(.mini)
+                .controlSize(.small)
                 .labelsHidden()
                 .disabled(disabled)
         }
@@ -3055,22 +3228,25 @@ enum DurationPicker {
 }
 
 /// Capsule chip used for the Keep awake presets and extensions.
-struct KeepAwakeChipStyle: ButtonStyle {
+struct KeepAwakeChipStyle: PrimitiveButtonStyle {
     var isSelected = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 11, weight: .medium))
-            .monospacedDigit()
-            .lineLimit(1)
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
-            .padding(.horizontal, 8)
-            .frame(minHeight: 22)
-            .frame(maxWidth: .infinity)
-            .background(Capsule().fill(isSelected
-                ? Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1)
-                : Color.primary.opacity(configuration.isPressed ? 0.16 : 0.07)))
-            .contentShape(Capsule())
+        let button = Button(action: configuration.trigger) {
+            configuration.label
+                .monospacedDigit()
+                .lineLimit(1)
+                .font(.callout)
+                .frame(maxWidth: .infinity, minHeight: 20)
+        }
+        .buttonBorderShape(.capsule)
+        .controlSize(.regular)
+
+        if isSelected {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
+        }
     }
 }
 

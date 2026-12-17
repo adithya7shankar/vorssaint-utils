@@ -28,7 +28,11 @@ let package = Package(
         .executableTarget(
             name: "Vorssaint",
             dependencies: ["VMStatisticsCompat", "HIDEventSystem", "CoreAudioTapCompat", "RecorderGIFCodec"],
-            path: "Sources/Vorssaint"
+            path: "Sources/Vorssaint",
+            resources: [
+                .copy("Services/AppleLogo/LICENSE-LogoLight.txt"),
+                .copy("Services/DisplayControl/LICENSE-Crisp.txt")
+            ]
         )
     ]
 )

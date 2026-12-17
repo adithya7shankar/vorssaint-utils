@@ -4,7 +4,7 @@
 import AppKit
 import SwiftUI
 
-enum MetricDetailKind: String, Equatable, Identifiable {
+enum MetricDetailKind: String, Hashable, Identifiable {
     case cpu, gpu, memory, network, disk, battery, power, fan, connectedDevices
 
     var id: String { rawValue }

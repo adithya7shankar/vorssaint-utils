@@ -24,7 +24,7 @@ final class SystemColorService: ObservableObject {
 
     /// Loads the clients the first time something asks.
     func start() {
-        guard !started else { return refresh() }
+        guard !started else { return }
         started = true
         guard dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY) != nil
         else { return }
@@ -44,7 +44,7 @@ final class SystemColorService: ObservableObject {
             typealias Fn = @convention(c) (NSObject, Selector, @convention(block) () -> Void) -> Void
             unsafeBitCast(client.method(for: selector), to: Fn.self)(client, selector, onChange)
         }
-        refresh()
+        // The display service refreshes both clients after reading the screens.
     }
 
     /// Reads the current state. The reads are XPC round trips, so they run
@@ -72,9 +72,9 @@ final class SystemColorService: ObservableObject {
                 if trueToneAvailable { trueTone = Self.boolCall(client, "enabled") }
             }
             DispatchQueue.main.async {
-                if let nightShift { self.nightShiftEnabled = nightShift }
-                self.trueToneAvailable = trueToneAvailable
-                if let trueTone { self.trueToneEnabled = trueTone }
+                if let nightShift, nightShift != self.nightShiftEnabled { self.nightShiftEnabled = nightShift }
+                if self.trueToneAvailable != trueToneAvailable { self.trueToneAvailable = trueToneAvailable }
+                if let trueTone, trueTone != self.trueToneEnabled { self.trueToneEnabled = trueTone }
             }
         }
     }

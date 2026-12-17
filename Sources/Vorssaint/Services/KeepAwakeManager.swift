@@ -76,6 +76,8 @@ final class KeepAwakeManager: ObservableObject {
     private var hasSystemAssertion = false
     private var hasDisplayAssertion = false
     private var endTimer: Timer?
+    private var batterySource: CFRunLoopSource?
+    private var watchedBatteryLimit = 0
     private var batteryTimer: Timer?
     private var mouseJiggleTimer: Timer?
     private var pendingMouseReturn: DispatchWorkItem?
@@ -113,11 +115,12 @@ final class KeepAwakeManager: ObservableObject {
     private var clamshellSetupRetried = false
     /// A reply to a settings change already waiting for the next run loop turn.
     private var preferenceSyncScheduled = false
+    private var lastPanelProbe: TimeInterval?
 
     private init() {
         clamshellPreferred = UserDefaults.standard.bool(forKey: DefaultsKey.clamshellPreferred)
         dimScreenOnLidClose = UserDefaults.standard.bool(forKey: DefaultsKey.dimScreenOnLidClose)
-        refreshPasswordlessStatus()
+        refreshPanelStatusIfNeeded()
         // Every settings write announces itself, including the ones made from
         // inside this class, so a burst folds into a single reply on the next
         // turn of the run loop rather than one full pass per write.
@@ -134,6 +137,15 @@ final class KeepAwakeManager: ObservableObject {
             }
     }
 
+    /// The status caption needs two subprocesses. Avoid rerunning them on
+    /// every tab change. Actual lid operations still verify their own result.
+    func refreshPanelStatusIfNeeded() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastPanelProbe, now - lastPanelProbe < 60 { return }
+        lastPanelProbe = now
+        refreshPasswordlessStatus()
+    }
+
     /// Refreshes (in the background) whether the closed-lid sudoers rule is installed.
     func refreshPasswordlessStatus() {
         guard !isTerminating, !clamshellRestorePending else { return }
@@ -143,7 +155,7 @@ final class KeepAwakeManager: ObservableObject {
             DispatchQueue.main.async {
                 guard !self.isTerminating, !self.clamshellRestorePending,
                       self.clamshellOperationGeneration == generation else { return }
-                self.passwordlessClamshell = configured
+                if self.passwordlessClamshell != configured { self.passwordlessClamshell = configured }
             }
         }
     }
@@ -224,7 +236,11 @@ final class KeepAwakeManager: ObservableObject {
     func syncWithPreferences() {
         guard !isTerminating else { return }
         syncAutomationMonitoring()
-        if isActive, !sessionPausedForScreenLock, !applyAssertions() { return }
+        if isActive, !sessionPausedForScreenLock {
+            guard applyAssertions() else { return }
+            let limit = Defaults.sanitizedBatteryLimit(UserDefaults.standard.integer(forKey: DefaultsKey.batteryLimit))
+            if watchedBatteryLimit != limit { startBatteryWatch() }
+        }
         syncMouseJiggleTimer()
     }
 
@@ -1237,16 +1253,32 @@ final class KeepAwakeManager: ObservableObject {
 
     private func startBatteryWatch() {
         stopBatteryWatch()
-        let t = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
-            self?.checkBattery()
+        watchedBatteryLimit = Defaults.sanitizedBatteryLimit(UserDefaults.standard.integer(forKey: DefaultsKey.batteryLimit))
+        guard watchedBatteryLimit > 0 else { return }
+        // Power-source notifications include charge changes and unplugging.
+        // Keep polling only as a fallback when registration isn't available.
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        batterySource = IOPSNotificationCreateRunLoopSource({ context in
+            guard let context else { return }
+            Unmanaged<KeepAwakeManager>.fromOpaque(context).takeUnretainedValue().checkBattery()
+        }, context)?.takeRetainedValue()
+        if let batterySource {
+            CFRunLoopAddSource(CFRunLoopGetMain(), batterySource, .commonModes)
+        } else {
+            let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in self?.checkBattery() }
+            timer.tolerance = 5
+            RunLoop.main.add(timer, forMode: .common)
+            batteryTimer = timer
         }
-        t.tolerance = 5
-        RunLoop.main.add(t, forMode: .common)
-        batteryTimer = t
         checkBattery()
     }
 
     private func stopBatteryWatch() {
+        if let batterySource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), batterySource, .commonModes)
+            self.batterySource = nil
+        }
+        watchedBatteryLimit = 0
         batteryTimer?.invalidate()
         batteryTimer = nil
     }

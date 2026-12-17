@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "Réglages",
         panelQuit: "Quitter",
+        panelNoSections: "Activez les sections du panneau dans les réglages.",
         panelHotkeyHint: "Le raccourci bascule",
 
         keepAwakeTitle: "Garder éveillé",

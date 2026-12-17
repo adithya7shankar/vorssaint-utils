@@ -54,10 +54,12 @@ enum KeepAwakeLidSleepContract {
         init(notify: @escaping () -> Void) { self.notify = notify }
     }
     enum RunLoopMode { case defaultMode, commonModes }
+    static var canRegisterPowerNotifications = true
     static func IOPSNotificationCreateRunLoopSource(
         _ callback: @escaping @convention(c) (UnsafeMutableRawPointer?) -> Void, _ context: UnsafeMutableRawPointer?
     ) -> Unmanaged<PowerNotificationSource>? {
-        .passRetained(PowerNotificationSource { callback(context) })
+        guard canRegisterPowerNotifications else { return nil }
+        return .passRetained(PowerNotificationSource { callback(context) })
     }
     static func CFRunLoopGetMain() -> RunLoop { .main }
     static func CFRunLoopAddSource(_ loop: RunLoop, _ source: PowerNotificationSource, _ mode: RunLoopMode) {}
@@ -145,6 +147,7 @@ enum KeepAwakeLidSleepContract {
         UserDefaults.standard.values.removeAll()
         AppFeature.keepAwake.isAvailable = true
         SystemInfo.battery = nil
+        canRegisterPowerNotifications = true
         Sudoers.calls = []; Sudoers.results = [true]; Sudoers.disabled = false
         Sudoers.configured = true; Sudoers.installCompletions = []
         Sudoers.sleepStateProbeSuspensions = 0; Sudoers.probeWrites = []

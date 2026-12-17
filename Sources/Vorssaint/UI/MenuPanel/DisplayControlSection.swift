@@ -47,7 +47,7 @@ struct DisplayControlSection: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 16)
                         Text(strings.presets)
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.callout.weight(.medium))
                         Spacer(minLength: 0)
                         Menu(strings.applyPreset) {
                             ForEach(service.presets) { preset in
@@ -63,13 +63,13 @@ struct DisplayControlSection: View {
                 }
                 if let error = service.lastError {
                     Text(error)
-                        .font(.system(size: 9.5))
+                        .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .onAppear { service.refresh() }
+            .onAppear { service.refresh(reuseModes: true) }
         }
     }
 
@@ -81,16 +81,16 @@ struct DisplayControlSection: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 16)
                 Text(display.name)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.callout.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 4)
-                // A mode switch takes a moment while the display retimes.
-                if service.busy.contains(display.id) {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .transition(.opacity)
-                }
+                // Keep the display name and refresh control in place while the screen retimes.
+                let busy = service.busy.contains(display.id)
+                Color.clear.frame(width: 12, height: 12)
+                    .overlay {
+                        if busy { ProgressView().controlSize(.mini) }
+                    }
                 if display.refreshChoices.count > 1 {
                     Menu(display.current?.refreshLabel ?? "—") {
                         ForEach(display.refreshChoices) { mode in
@@ -108,14 +108,13 @@ struct DisplayControlSection: View {
                     .menuStyle(.borderlessButton)
                     .controlSize(.small)
                     .fixedSize()
-                    .disabled(service.busy.contains(display.id))
+                    .disabled(busy)
                 }
             }
             DisplayResolutionTiles(display: display, compact: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelCard()
-        .animation(.easeOut(duration: 0.15), value: service.busy.contains(display.id))
     }
 
     private func toggle(_ title: String, symbol: String, isOn: Binding<Bool>) -> some View {
@@ -125,7 +124,7 @@ struct DisplayControlSection: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 16)
             Text(title)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.callout.weight(.medium))
             Spacer(minLength: 0)
             Toggle(title, isOn: isOn)
                 .labelsHidden()

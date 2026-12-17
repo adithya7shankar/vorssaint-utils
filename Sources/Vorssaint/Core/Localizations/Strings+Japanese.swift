@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "設定",
         panelQuit: "終了",
+        panelNoSections: "設定でパネルのセクションを有効にしてください。",
         panelHotkeyHint: "ショートカットで切り替え",
 
         keepAwakeTitle: "スリープ防止",

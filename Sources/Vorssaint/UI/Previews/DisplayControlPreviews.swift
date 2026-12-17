@@ -11,9 +11,9 @@ import SwiftUI
 #Preview("Displays – menu panel") {
     ScrollView {
         DisplayControlSection(collapsible: false)
-            .padding(12)
+            .padding(14)
     }
-    .frame(width: 332, height: 640)
+    .frame(width: 356, height: 660)
 }
 
 #Preview("Displays – Settings cards") {
@@ -54,10 +54,10 @@ enum DisplayPreviewSnapshots {
         settle(1.5)
 
         let shots: [(String, CGFloat, AnyView)] = [
-            ("panel-section", 308, AnyView(DisplayControlSection(collapsible: false))),
-            ("panel-all-resolutions", 308, AnyView(allResolutions(compact: true))),
+            ("panel-section", 352, AnyView(DisplayControlSection(collapsible: false))),
+            ("panel-all-resolutions", 272, AnyView(allResolutions(compact: true))),
             ("settings-cards", 640, AnyView(DisplayControlCards())),
-            ("settings-all-resolutions", 560, AnyView(allResolutions(compact: false)))
+            ("settings-all-resolutions", 304, AnyView(allResolutions(compact: false)))
         ]
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             for (name, width, view) in shots {
@@ -73,8 +73,7 @@ enum DisplayPreviewSnapshots {
     private static func allResolutions(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(DisplayControlService.shared.displays) { display in
-                Text(display.name).font(.headline)
-                DisplayResolutionTiles(display: display, compact: compact, showsAllInitially: true)
+                DisplayResolutionPicker(display: display, compact: compact)
             }
         }
     }
