@@ -37,7 +37,7 @@ final class URLCleanerService: ObservableObject {
         let cleaned: URLCleaning.Result?
     }
 
-    private var timer: Timer?
+    private var stopPolling: (() -> Void)?
     private var lastChangeCount = 0
     private var pollInFlight = false
     private var pollToken: PollToken?
@@ -75,23 +75,18 @@ final class URLCleanerService: ObservableObject {
     }
 
     func stop() {
-        timer?.invalidate()
-        timer = nil
+        stopPolling?()
+        stopPolling = nil
         cancelPoll()
         isRunning = false
     }
 
     private func start() {
-        guard timer == nil else {
-            isRunning = true
-            return
+        guard stopPolling == nil else { return }
+        stopPolling = ClipboardPoller.shared.subscribe(.urlCleaner) { [weak self] count in
+            guard let self, count != self.lastChangeCount else { return }
+            self.cleanClipboardIfNeeded()
         }
-        let timer = Timer(timeInterval: 0.8, repeats: true) { [weak self] _ in
-            self?.cleanClipboardIfNeeded()
-        }
-        timer.tolerance = 0.25
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
         isRunning = true
         baselinePasteboard()
     }

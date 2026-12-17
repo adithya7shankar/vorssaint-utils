@@ -6,6 +6,7 @@ import Foundation
 struct ClipboardHistoryAccessTests {
     static func run(_ suite: TestSuite) {
         precondition(Thread.isMainThread)
+        sharedPolling(suite)
 
         // A deadline rejects the result immediately but cannot free admission
         // for another capture until the actual read leaves the queue.
@@ -153,6 +154,51 @@ struct ClipboardHistoryAccessTests {
         pump { overdueCompletions == 1 }
         suite.expect(overdueAnswer == nil && overdueCompletions == 1,
                "result queued on main cannot succeed after its deadline")
+    }
+
+    private static func sharedPolling(_ suite: TestSuite) {
+        let lane = GeneralPasteboardAccess(label: "Vorssaint.Tests.ClipboardPoller")
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let reads = Counter()
+        let poller = ClipboardPoller(lane: lane) {
+            reads.increment()
+            entered.signal()
+            _ = release.wait(timeout: .now() + 1)
+            return 42
+        }
+        var history: [Int] = []
+        var cleaned: [Int] = []
+        var cleared: [Int] = []
+        let stopHistory = poller.subscribe(.history) { history.append($0) }
+        let stopCleaner = poller.subscribe(.urlCleaner) { cleaned.append($0) }
+        let stopAutoClear = poller.subscribe(.autoClear) { cleared.append($0) }
+        poller.poll()
+        suite.expect(entered.wait(timeout: .now() + 1) == .success,
+                     "shared poll reads on the pasteboard lane")
+        poller.poll()
+        stopHistory()
+        let stopReplacement = poller.subscribe(.history) { history.append($0) }
+        stopHistory()
+        poller.poll()
+        release.signal()
+        pump { cleared.count == 1 }
+        suite.expect(reads.value == 1 && cleaned == [42] && cleared == [42] && history.isEmpty,
+                     "one in-flight read serves current subscribers and skips a replaced subscription")
+
+        release.signal()
+        poller.poll()
+        pump { history.count == 1 }
+        suite.expect(reads.value == 2 && history == [42] && cleaned == [42, 42] && cleared == [42, 42],
+                     "the next read serves all three, including auto-clear on an unchanged count")
+        stopReplacement()
+        stopCleaner()
+        stopAutoClear()
+        poller.poll()
+        var drained = false
+        lane.async({ true }, then: { drained = $0 })
+        pump { drained }
+        suite.expect(reads.value == 2, "no clipboard reads are queued after the last subscriber leaves")
     }
 
     private static func pump(until condition: () -> Bool) {
