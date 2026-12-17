@@ -3,12 +3,15 @@
 
 import SwiftUI
 
-/// The menu panel's Displays section: Night Shift and True Tone, each
-/// display's resolution as System Settings shows it, its refresh rate, and
-/// saved setups. Everything else is in Settings.
+/// The menu panel's Displays section: each display's brightness, power and
+/// monitor speakers, Night Shift and True Tone, each display's resolution as
+/// System Settings shows it, its refresh rate, and saved setups. Everything
+/// else is in Settings.
 struct DisplayControlSection: View {
     @ObservedObject private var service = DisplayControlService.shared
     @ObservedObject private var colors = SystemColorService.shared
+    @ObservedObject private var features = FeatureRuntime.shared
+    @AppStorage(DefaultsKey.brightnessControlEnabled) private var brightnessEnabled = false
     var collapsible = true
 
     private let strings = DisplayControlStrings.shared
@@ -16,6 +19,10 @@ struct DisplayControlSection: View {
     var body: some View {
         PanelSection(.displayControl, title: strings.title, collapsible: collapsible) {
             VStack(alignment: .leading, spacing: 10) {
+                // Brightness lives here rather than in a section of its own.
+                if AppFeature.brightness.isAvailable, brightnessEnabled {
+                    BrightnessPanelContent()
+                }
                 if colors.nightShiftAvailable || colors.trueToneAvailable {
                     VStack(alignment: .leading, spacing: 8) {
                         if colors.nightShiftAvailable {
@@ -40,7 +47,7 @@ struct DisplayControlSection: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 16)
                         Text(strings.presets)
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.callout.weight(.medium))
                         Spacer(minLength: 0)
                         Menu(strings.applyPreset) {
                             ForEach(service.presets) { preset in
@@ -56,13 +63,13 @@ struct DisplayControlSection: View {
                 }
                 if let error = service.lastError {
                     Text(error)
-                        .font(.system(size: 9.5))
+                        .font(.caption)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .onAppear { service.refresh() }
+            .onAppear { service.refresh(reuseModes: true) }
         }
     }
 
@@ -74,10 +81,16 @@ struct DisplayControlSection: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 16)
                 Text(display.name)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.callout.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 4)
+                // Keep the display name and refresh control in place while the screen retimes.
+                let busy = service.busy.contains(display.id)
+                Color.clear.frame(width: 12, height: 12)
+                    .overlay {
+                        if busy { ProgressView().controlSize(.mini) }
+                    }
                 if display.refreshChoices.count > 1 {
                     Menu(display.current?.refreshLabel ?? "—") {
                         ForEach(display.refreshChoices) { mode in
@@ -95,7 +108,7 @@ struct DisplayControlSection: View {
                     .menuStyle(.borderlessButton)
                     .controlSize(.small)
                     .fixedSize()
-                    .disabled(service.busy.contains(display.id))
+                    .disabled(busy)
                 }
             }
             DisplayResolutionTiles(display: display, compact: true)
@@ -111,7 +124,7 @@ struct DisplayControlSection: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 16)
             Text(title)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.callout.weight(.medium))
             Spacer(minLength: 0)
             Toggle(title, isOn: isOn)
                 .labelsHidden()

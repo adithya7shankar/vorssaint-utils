@@ -180,26 +180,30 @@ enum FinderNewFileService {
 
         // The front Finder window may have changed since its toolbar was
         // clicked. Use its folder only as a suggestion for the user's choice.
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak panel] in
             let suggestedPath = FinderBridge.insertionLocationPath(requestPermission: false)
-            FinderNewFileIO.onMain {
-                guard destinationPanel === panel else { return }
+            FinderNewFileIO.onMain { [weak panel] in
+                guard let panel, destinationPanel === panel else { return }
                 guard !quitting, io.isCurrent(ticket), enabled, extensionEnabled,
                       items.contains(item) else { cancelDestinationPanel(); return }
                 if let suggestedPath {
                     panel.directoryURL = URL(fileURLWithPath: suggestedPath, isDirectory: true)
                 }
-                NSApp.activate(ignoringOtherApps: true)
-                panel.begin { [weak panel] response in
-                    guard let panel, destinationPanel === panel else { return }
-                    destinationPanel = nil
-                    guard response == .OK, let directory = panel.url, !quitting,
-                          FinderNewFileRequest.isLocalDirectoryURL(directory) else { return }
-                    enqueueCreation(of: item, in: directory, ticket: ticket)
-                }
-                panel.makeKeyAndOrderFront(nil)
+                presentDestinationPanel(panel, for: item, ticket: ticket)
             }
         }
+    }
+
+    private static func presentDestinationPanel(_ panel: NSOpenPanel, for item: FinderNewFileItem, ticket: UUID) {
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { [weak panel] response in
+            guard let panel, destinationPanel === panel else { return }
+            destinationPanel = nil
+            guard response == .OK, let directory = panel.url, !quitting,
+                  FinderNewFileRequest.isLocalDirectoryURL(directory) else { return }
+            enqueueCreation(of: item, in: directory, ticket: ticket)
+        }
+        panel.makeKeyAndOrderFront(nil)
     }
 
     private static func enqueueCreation(of item: FinderNewFileItem, in directory: URL, ticket: UUID) {

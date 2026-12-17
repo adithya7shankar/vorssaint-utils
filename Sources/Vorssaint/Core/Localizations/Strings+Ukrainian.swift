@@ -47,6 +47,7 @@ extension Strings {
         indefinite: "Доки не вимкнете",
         panelSettings: "Налаштування",
         panelQuit: "Вийти",
+        panelNoSections: "Увімкніть розділи панелі в налаштуваннях.",
         panelHotkeyHint: "Клавіатурне скорочення перемикає",
         keepAwakeTitle: "Не давати Mac заснути",
         keepAwakeEndsIn: "Завершиться через",

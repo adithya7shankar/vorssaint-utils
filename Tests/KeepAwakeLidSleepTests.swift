@@ -54,10 +54,12 @@ enum KeepAwakeLidSleepContract {
         init(notify: @escaping () -> Void) { self.notify = notify }
     }
     enum RunLoopMode { case defaultMode, commonModes }
+    static var canRegisterPowerNotifications = true
     static func IOPSNotificationCreateRunLoopSource(
         _ callback: @escaping @convention(c) (UnsafeMutableRawPointer?) -> Void, _ context: UnsafeMutableRawPointer?
     ) -> Unmanaged<PowerNotificationSource>? {
-        .passRetained(PowerNotificationSource { callback(context) })
+        guard canRegisterPowerNotifications else { return nil }
+        return .passRetained(PowerNotificationSource { callback(context) })
     }
     static func CFRunLoopGetMain() -> RunLoop { .main }
     static func CFRunLoopAddSource(_ loop: RunLoop, _ source: PowerNotificationSource, _ mode: RunLoopMode) {}
@@ -145,6 +147,7 @@ enum KeepAwakeLidSleepContract {
         UserDefaults.standard.values.removeAll()
         AppFeature.keepAwake.isAvailable = true
         SystemInfo.battery = nil
+        canRegisterPowerNotifications = true
         Sudoers.calls = []; Sudoers.results = [true]; Sudoers.disabled = false
         Sudoers.configured = true; Sudoers.installCompletions = []
         Sudoers.sleepStateProbeSuspensions = 0; Sudoers.probeWrites = []
@@ -556,7 +559,8 @@ enum KeepAwakeLidSleepTests {
             delayed.powerSamples = [battery, ac]
             delayed.screenLockStateDidChange(locked: false)
             expect(delayed.waitingForPower && delayed.assertionsHeld && delayed.powerSamples.count == 1
-                   && delayed.powerDisconnectEvaluation != nil && delayed.batteryTimer != nil,
+                   && delayed.powerDisconnectEvaluation != nil
+                   && delayed.batterySource != nil && delayed.batteryTimer == nil,
                    "an unplug at unlock starts the delay from one reading (automatic \(automatic))")
             delayed.evaluateAutomation()
             expect(delayed.isActive && !delayed.waitingForPower && delayed.powerDisconnectEvaluation == nil,
@@ -579,7 +583,8 @@ enum KeepAwakeLidSleepTests {
             immediate.screenLockStateDidChange(locked: false)
             C.drain()
             expect(!immediate.isActive && immediate.powerAssertions.requests.count == 2
-                   && C.Sudoers.calls == [true, false] && immediate.batteryTimer == nil,
+                   && C.Sudoers.calls == [true, false]
+                   && immediate.batterySource == nil && immediate.batteryTimer == nil,
                    "unlock without a delay never briefly enables closed-lid mode (automatic \(automatic))")
         }
 

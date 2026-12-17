@@ -92,29 +92,9 @@ struct MixerSection: View {
     }
 
     private var optionsDisclosure: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                optionsExpanded.toggle()
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 12)
-                        .rotationEffect(.degrees(optionsExpanded ? 90 : 0))
-                    Text(l10n.s.keepAwakeOptions)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if optionsExpanded {
-                MixerOptionsControls(includeSharedAudioFeatures: !settingsMode)
-                    .padding(.leading, 19)
-            }
+        DisclosureGroup(l10n.s.keepAwakeOptions, isExpanded: $optionsExpanded) {
+            MixerOptionsControls(includeSharedAudioFeatures: !settingsMode)
+                .padding(.top, 6)
         }
     }
 
@@ -123,7 +103,7 @@ struct MixerSection: View {
             HStack(spacing: 8) {
                 Label {
                     Text(l10n.s.mixerSystemOutputTitle)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.callout.weight(.medium))
                 } icon: {
                     Image(systemName: "speaker.wave.2.fill")
                         .font(.system(size: 10.5, weight: .semibold))
@@ -200,7 +180,7 @@ struct MixerSection: View {
             HStack(spacing: 8) {
                 Label {
                     Text(l10n.s.mixerSoundEffectsOutputTitle)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.callout.weight(.medium))
                 } icon: {
                     Image(systemName: "bell.fill")
                         .font(.system(size: 10.5, weight: .semibold))
@@ -288,7 +268,7 @@ struct MixerSection: View {
             HStack(spacing: 8) {
                 Label {
                     Text(l10n.s.mixerInputTitle)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.callout.weight(.medium))
                 } icon: {
                     Image(systemName: "mic.fill")
                         .font(.system(size: 10.5, weight: .semibold))
@@ -585,7 +565,7 @@ struct MixerOptionsControls: View {
             Toggle(l10n.s.mixerLowerOnHeadphonesDisconnect,
                    isOn: $lowerOnHeadphonesDisconnect)
                 .toggleStyle(.checkbox)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.callout.weight(.medium))
 
             Text(l10n.s.mixerLowerOnHeadphonesDisconnectCaption)
                 .font(.system(size: 9.5))
@@ -627,7 +607,7 @@ struct MixerOptionsControls: View {
         VStack(alignment: .leading, spacing: 3) {
             Toggle(l10n.s.preciseVolumeRollerEnable, isOn: $preciseVolumeRollerEnabled)
                 .toggleStyle(.checkbox)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.callout.weight(.medium))
                 .onChange(of: preciseVolumeRollerEnabled) { _, enabled in
                     if enabled { permissions.requestAccessibility() }
                     PreciseVolumeRollerService.shared.syncWithPreferences()
@@ -779,7 +759,7 @@ struct SoundOutputSwitcherControls: View {
         VStack(alignment: .leading, spacing: 5) {
             Toggle(l10n.s.soundOutputSwitcherEnable, isOn: $enabled)
                 .toggleStyle(.checkbox)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.callout.weight(.medium))
                 .onChange(of: enabled) { _, isEnabled in
                     if isEnabled, selectedUIDs.isEmpty,
                        let current = mixer.currentOutputDeviceUID,
@@ -926,7 +906,7 @@ private struct MixerRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(app.name)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.callout.weight(.medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(arrangementStrings.arrange)

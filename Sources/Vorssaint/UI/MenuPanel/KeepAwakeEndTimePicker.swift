@@ -34,11 +34,11 @@ struct KeepAwakeEndTimePicker: View {
                     Text(activeEnd ?? Self.widestTime, style: .time)
                         .opacity(activeEnd == nil ? 0 : 1)
                 }
+                .minimumScaleFactor(0.75)
             }
         }
         .buttonStyle(KeepAwakeChipStyle(isSelected: activeEnd != nil))
         .accessibilityAddTraits(activeEnd != nil ? .isSelected : [])
-        .fixedSize()
         .accessibilityLabel(l10n.s.keepAwakeUntilLabel)
         .accessibilityValue(activeEnd.map { $0.formatted(date: .omitted, time: .shortened) } ?? "")
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {

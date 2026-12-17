@@ -107,6 +107,7 @@ extension Strings {
         indefinite: "Indefinida",
         panelSettings: "Configuració",
         panelQuit: "Surt",
+        panelNoSections: "Activa les seccions del tauler a la configuració.",
         panelHotkeyHint: "La drecera activa o desactiva",
         keepAwakeTitle: "Mantenir actiu",
         keepAwakeEndsIn: "Acaba d’aquí a",

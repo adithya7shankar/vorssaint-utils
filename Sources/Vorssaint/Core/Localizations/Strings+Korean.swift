@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "설정",
         panelQuit: "종료",
+        panelNoSections: "설정에서 패널 섹션을 활성화하세요.",
         panelHotkeyHint: "단축키로 전환",
 
         keepAwakeTitle: "절전 방지",

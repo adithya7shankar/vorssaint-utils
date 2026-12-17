@@ -46,6 +46,7 @@ extension Strings {
 
         panelSettings: "Instellingen",
         panelQuit: "Stop",
+        panelNoSections: "Schakel paneelsecties in via Instellingen.",
         panelHotkeyHint: "Schakel met sneltoets",
 
         keepAwakeTitle: "Wakker houden",

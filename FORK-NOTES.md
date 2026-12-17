@@ -72,7 +72,9 @@ password-free sudoers rule LogoLight can install is never installed here.
 
 Display controls ported from [Crisp](https://github.com/didriksg/Crisp) by
 Didrik Galteland (MIT, see `Sources/Vorssaint/Services/DisplayControl/LICENSE-Crisp.txt`).
-They are on the Energy page and in the menu panel; install the feature from Features.
+They are on the Energy page and in the menu panel. This build installs the
+feature by default (and once over an existing setup that had it off); it can
+still be uninstalled from Features.
 
 - Resolution, including the sharp HiDPI sizes macOS keeps out of its own list,
   plus refresh rate (variable refresh told apart) and rotation.
@@ -88,7 +90,12 @@ They are on the Energy page and in the menu panel; install the feature from Feat
   brightness, Night Shift and True Tone in one click.
 
 Brightness, monitor volume and switching displays off were already in Vorssaint,
-so Crisp's versions were not ported. Neither were virtual displays, arrangement,
+so Crisp's versions were not ported. This build installs Vorssaint's Brightness feature
+once alongside Displays and folds it in: while Displays is installed, its
+sliders, power buttons, monitor volume and options sit at the top of the
+Displays panel section and Settings page, with no Brightness section or sidebar
+row of their own. The brightness keys follow the pointer by default (they
+adjust the display the cursor is on; needs Accessibility). Neither were virtual displays, arrangement,
 `crispctl` or Shortcuts actions. Most monitor features have only been checked
 against the built-in display so far.
 

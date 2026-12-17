@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "Ajustes",
         panelQuit: "Salir",
+        panelNoSections: "Activa las secciones del panel en Ajustes.",
         panelHotkeyHint: "El atajo alterna",
 
         keepAwakeTitle: "Mantener activo",

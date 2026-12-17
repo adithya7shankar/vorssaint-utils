@@ -297,6 +297,10 @@ enum DefaultsKey {
     static let appleLogoMorseLoops = "appleLogoMorseLoops"
     static let displayControlPresets = "displayControlPresets"
     static let displayControlSwitchOffAfterInput = "displayControlSwitchOffAfterInput"
+    /// Set once this build has installed Displays (the Crisp port) for the user.
+    static let displayControlForkInstalled = "displayControlForkInstalled"
+    /// Set once this build has installed Brightness alongside Displays.
+    static let brightnessForkInstalled = "brightnessForkInstalled"
     static let bluetoothSleepRestoreOnWake = "bluetoothSleepRestoreOnWake"
     // Set only while Vorssaint owes a Bluetooth restore, so a Mac shut down
     // while asleep still gets it back on the next launch.
@@ -1390,7 +1394,7 @@ enum Defaults {
         DefaultsKey.extraBrightnessLevel: 100,
         DefaultsKey.brightnessControlEnabled: false,
         DefaultsKey.brightnessDisplayNames: [String: String](),
-        DefaultsKey.brightnessKeysEnabled: false,
+        DefaultsKey.brightnessKeysEnabled: true,
         DefaultsKey.brightnessOSDEnabled: false,
         DefaultsKey.displayVolumeEnabled: false,
         DefaultsKey.displayVolumeKeysEnabled: false,

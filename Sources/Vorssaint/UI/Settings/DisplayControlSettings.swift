@@ -47,7 +47,7 @@ struct DisplayControlCards: View {
             }
             presetsCard
         }
-        .onAppear { service.refresh() }
+        .onAppear { service.refresh(reuseModes: true) }
     }
 
     private var presetsCard: some View {

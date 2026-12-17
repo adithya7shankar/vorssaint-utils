@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "Einstellungen",
         panelQuit: "Beenden",
+        panelNoSections: "Aktiviere die Panelbereiche in den Einstellungen.",
         panelHotkeyHint: "Kurzbefehl schaltet um",
 
         keepAwakeTitle: "Wachhalten",

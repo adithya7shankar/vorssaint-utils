@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "Настройки",
         panelQuit: "Выйти",
+        panelNoSections: "Включите разделы панели в настройках.",
         panelHotkeyHint: "Горячая клавиша переключает",
 
         keepAwakeTitle: "Не давать Mac уснуть",

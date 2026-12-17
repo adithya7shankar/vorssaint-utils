@@ -105,7 +105,12 @@ enum PanelSectionID: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    var isAvailable: Bool { featureGate.contains(where: \.isAvailable) }
+    /// Brightness has no section of its own while Displays is installed: its
+    /// controls are drawn at the top of the Displays section instead.
+    var isAvailable: Bool {
+        if self == .brightness, AppFeature.displayControl.isAvailable { return false }
+        return featureGate.contains(where: \.isAvailable)
+    }
 }
 
 /// Persisted panel layout: the order the sections appear in and which ones are
@@ -264,7 +269,9 @@ struct PanelSection<Content: View>: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                sectionTitle(title)
+                Text(title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
             }
             if supportsEditing {
@@ -289,47 +296,29 @@ struct PanelSection<Content: View>: View {
             .rotationEffect(.degrees(collapsed ? 0 : 90))
     }
 
+    @ViewBuilder
     private var editButton: some View {
-        Button(action: toggleEditing) {
-            if isEditing {
-                Label("OK", systemImage: "checkmark")
-                    .font(.system(size: 10.5, weight: .bold))
-                    .labelStyle(.titleAndIcon)
-                    .padding(.horizontal, 8)
-                    .frame(height: 24)
-                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            } else {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 22, height: 18)
-                    .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            }
+        if isEditing {
+            Button(l10n.s.uninstallerDoneTitle, action: toggleEditing)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+        } else {
+            Button(l10n.s.menuEdit, systemImage: "slider.horizontal.3", action: toggleEditing)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help(l10n.s.menuEdit)
+                .frame(width: 28, height: 24)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(isEditing ? Color.white : Color.secondary)
-        .background(
-            RoundedRectangle(cornerRadius: isEditing ? 8 : 6, style: .continuous)
-                .fill(isEditing ? Color.accentColor : Color.clear)
-        )
-        .help(isEditing ? l10n.s.uninstallerDoneTitle : l10n.s.menuEdit)
     }
 
     private func resetButton(_ action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-        } label: {
-            Image(systemName: "arrow.counterclockwise")
-                .font(.system(size: 10.5, weight: .semibold))
-                .frame(width: 22, height: 22)
-                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(0.07))
-        )
-        .help(l10n.s.mixerOutputDefault)
+        Button(l10n.s.mixerOutputDefault, systemImage: "arrow.counterclockwise", action: action)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .controlSize(.small)
+            .help(l10n.s.mixerOutputDefault)
     }
 
     private var isEditing: Bool { supportsEditing && editButtonVisible && editing }

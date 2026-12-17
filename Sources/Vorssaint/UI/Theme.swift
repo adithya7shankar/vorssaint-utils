@@ -85,22 +85,16 @@ enum PanelSurface {
     }
 
     static func cardFill(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color.white.opacity(0.38) : Color.white.opacity(0.075)
+        scheme == .dark ? Color(white: 0.17).opacity(0.90)
+                        : Color(nsColor: .controlBackgroundColor).opacity(0.72)
     }
 
     static func controlFill(for scheme: ColorScheme) -> Color {
-        scheme == .light ? Color.black.opacity(0.055) : Color.white.opacity(0.085)
+        Color(nsColor: .quaternaryLabelColor).opacity(scheme == .light ? 0.55 : 0.8)
     }
 
-    /// Raised contrast is asked for by someone who cannot see a hairline at a
-    /// tenth of an opacity, so the outlines that separate one card from the
-    /// next are the ones that answer. A panel is rebuilt every time it opens,
-    /// which is when a change to this setting shows.
     static func border(for scheme: ColorScheme) -> Color {
-        let raised = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        return scheme == .light
-            ? Color.black.opacity(raised ? 0.24 : 0.09)
-            : Color.white.opacity(raised ? 0.28 : 0.11)
+        scheme == .dark ? .white.opacity(0.24) : Color(nsColor: .separatorColor)
     }
 
     /// A control that sits ON a glass surface rather than in it: the system's
@@ -132,9 +126,8 @@ enum PanelSurface {
 }
 
 func sectionTitle(_ text: String) -> some View {
-    Text(text.uppercased())
-        .font(.system(size: 10, weight: .semibold))
-        .kerning(0.5)
+    Text(text)
+        .font(.subheadline.weight(.semibold))
         .foregroundStyle(.secondary)
 }
 
@@ -157,23 +150,22 @@ private struct PanelCardModifier: ViewModifier {
     var interactive: Bool
     var padded = true
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         content
             .padding(padded ? 10 : 0)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(PanelSurface.cardFill(for: colorScheme))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(PanelSurface.border(for: colorScheme), lineWidth: 0.7)
-            )
+            .background(PanelSurface.cardFill(for: colorScheme), in: shape)
+            .overlay(shape.strokeBorder(PanelSurface.border(for: colorScheme),
+                                        lineWidth: contrast == .increased ? 1 : 1 / displayScale))
     }
 }
 
 private struct PanelGlassSurface: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage(DefaultsKey.liquidGlassEnabled) private var liquidGlassEnabled = false
 
@@ -187,24 +179,31 @@ private struct PanelGlassSurface: View {
         // the outline AppKit already draws. Before macOS 26, inset content uses
         // the native popover material alone: a separate rounded card cannot
         // follow the balloon's corners and leaves a second outline (#2225).
-        if PanelSurface.popoverHostsFullSizeContent {
+        if reduceTransparency {
+            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+        } else if PanelSurface.popoverHostsFullSizeContent {
             surface.ignoresSafeArea()
         } else {
             Color.clear
         }
     }
 
-    @ViewBuilder
     private var surface: some View {
+        material.overlay {
+            // Keep white labels legible even over a bright window.
+            if colorScheme == .dark {
+                Color.black.opacity(contrast == .increased ? 0.65 : 0.40)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var material: some View {
 #if compiler(>=6.2)
-        if #available(macOS 26.0, *), liquidGlassEnabled, !reduceTransparency {
+        if #available(macOS 26.0, *), liquidGlassEnabled {
             Rectangle()
                 .fill(Color.clear)
                 .glassEffect(.regular, in: Rectangle())
-                .overlay(
-                    Rectangle()
-                        .fill(PanelSurface.baseFill(for: colorScheme).opacity(colorScheme == .light ? 0.35 : 0.45))
-                )
         } else {
             standardSurface
         }
@@ -217,7 +216,6 @@ private struct PanelGlassSurface: View {
     private var standardSurface: some View {
         Rectangle()
             .fill(.regularMaterial)
-            .overlay(Rectangle().fill(PanelSurface.baseFill(for: colorScheme)))
     }
 }
 

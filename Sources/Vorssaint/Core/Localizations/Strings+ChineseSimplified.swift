@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "设置",
         panelQuit: "退出",
+        panelNoSections: "请在设置中启用面板分区。",
         panelHotkeyHint: "快捷键切换",
 
         keepAwakeTitle: "保持唤醒",

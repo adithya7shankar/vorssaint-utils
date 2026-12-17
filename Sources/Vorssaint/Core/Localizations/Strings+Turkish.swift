@@ -49,6 +49,7 @@ extension Strings {
 
         panelSettings: "Ayarlar",
         panelQuit: "Çık",
+        panelNoSections: "Panel bölümlerini Ayarlar’dan etkinleştirin.",
         panelHotkeyHint: "Kısayol açıp kapatır",
 
         keepAwakeTitle: "Uyanık tut",

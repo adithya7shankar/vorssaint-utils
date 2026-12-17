@@ -248,9 +248,11 @@ enum KeepAwakeClamshellTests {
         prefs.set(true, forKey: Key.keepAwakeAutoStart)
         prefs.set(10, forKey: Key.batteryLimit)
         let aboveLimit = relaunch { _ in C.SystemInfo.battery = (true, 11) }
-        expect(aboveLimit.isActive && aboveLimit.sessionTrigger == .manual && aboveLimit.batteryTimer != nil,
+        expect(aboveLimit.isActive && aboveLimit.sessionTrigger == .manual && aboveLimit.batterySource != nil
+               && aboveLimit.batteryTimer == nil,
                "a saved manual session above the battery limit takes precedence over start at launch")
         aboveLimit.deactivate(reason: .quit); C.drain()
+        expect(aboveLimit.batterySource == nil, "ending a session stops battery notifications")
         var batteryEnds = 0
         let atLimit = relaunch { service in
             C.SystemInfo.battery = (true, 10)
@@ -259,9 +261,36 @@ enum KeepAwakeClamshellTests {
             service.onSessionEnded = { if $0 == .battery { batteryEnds += 1 } }
         }
         expect(batteryEnds == 1 && !atLimit.isActive && !atLimit.assertionsHeld && atLimit.endTimer == nil
-               && atLimit.batteryTimer == nil && prefs.object(forKey: Key.keepAwakeSessionEnd) == nil
+               && atLimit.batterySource == nil && atLimit.batteryTimer == nil
+               && prefs.object(forKey: Key.keepAwakeSessionEnd) == nil
                && C.Sudoers.installCompletions.isEmpty,
                "battery protection ends the restore once without retrying start at launch or starting lid setup")
+
+        let running = C.reset()
+        prefs.set(0, forKey: Key.batteryLimit)
+        C.SystemInfo.battery = (true, 12)
+        running.activate(minutes: 30)
+        expect(running.batterySource == nil && running.batteryTimer == nil, "no polling when protection is off")
+        prefs.set(10, forKey: Key.batteryLimit)
+        running.syncWithPreferences()
+        C.SystemInfo.battery = (true, 10)
+        running.batterySource?.notify()
+        expect(!running.isActive && running.batterySource == nil && !running.assertionsHeld,
+               "a charge notification at the new limit ends the session and releases both assertions")
+
+        let fallback = C.reset()
+        C.canRegisterPowerNotifications = false
+        C.SystemInfo.battery = (true, 12)
+        prefs.set(10, forKey: Key.batteryLimit)
+        fallback.activate(minutes: 30)
+        let timer = fallback.batteryTimer
+        expect(fallback.batterySource == nil && timer?.isValid == true,
+               "battery protection keeps polling if notifications are unavailable")
+        prefs.set(0, forKey: Key.batteryLimit)
+        fallback.syncWithPreferences()
+        expect(fallback.isActive && fallback.batteryTimer == nil && timer?.isValid == false,
+               "turning off battery protection cancels the fallback timer during a session")
+        fallback.deactivate(reason: .quit)
     }
 
     private static func delayedRecovery(expect: (Bool, String) -> Void) {
