@@ -855,6 +855,12 @@ struct PermissionRow: View {
         }
     }
 
+    private var partial: Bool {
+        kind == .accessibility && permissions.accessibilityIsPartial
+    }
+
+    private var guide: PermissionGuideStrings { FeatureStrings.permissionGuide(l10n.language) }
+
     private var monitorsActivePermission: Bool {
         switch kind {
         case .accessibility, .screenRecording: return true
@@ -863,7 +869,8 @@ struct PermissionRow: View {
 
     private var name: String {
         switch kind {
-        case .accessibility: return l10n.s.permissionAccessibility
+        case .accessibility: return Permissions.supportsScopedAccess
+            ? guide.appControlTitle : l10n.s.permissionAccessibility
         case .screenRecording: return l10n.s.permissionScreenRecording
         }
     }
@@ -871,22 +878,31 @@ struct PermissionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                    .foregroundStyle(granted ? .green : .orange)
+                Image(systemName: partial ? "circle.lefthalf.filled" :
+                        (granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill"))
+                    .foregroundStyle(granted && !partial ? .green : .orange)
                 Text(name)
                 Spacer()
-                Text(granted ? l10n.s.permissionGranted : l10n.s.permissionMissing)
+                Text(partial ? guide.partial : (granted ? l10n.s.permissionGranted : l10n.s.permissionMissing))
                     .font(.caption)
-                    .foregroundStyle(granted ? .green : .orange)
+                    .foregroundStyle(granted && !partial ? .green : .orange)
             }
-            if !granted {
+            if !granted || partial {
+                if kind == .accessibility, Permissions.supportsScopedAccess {
+                    Text(guide.appControlInstructions)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: 8) {
-                    Button(l10n.s.permissionRequest) {
-                        switch kind {
-                        case .accessibility:
-                            permissions.requestAccessibility()
-                        case .screenRecording:
-                            permissions.requestScreenRecording()
+                    if !granted {
+                        Button(l10n.s.permissionRequest) {
+                            switch kind {
+                            case .accessibility:
+                                permissions.requestAccessibility()
+                            case .screenRecording:
+                                permissions.requestScreenRecording()
+                            }
                         }
                     }
                     Button(l10n.s.permissionOpenSettings) {

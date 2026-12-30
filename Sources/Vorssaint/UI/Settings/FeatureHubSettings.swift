@@ -936,6 +936,9 @@ struct PermissionsPortalSections: View {
             // read the moment the portal shows; automation is checked off the
             // main thread because the AE round trip can block briefly.
             permissions.refresh()
+            if visiblePermissions.contains(.fullDiskAccess) {
+                permissions.setDiskSurface(pollingDemandID, visible: true)
+            }
             if visiblePermissions.contains(.accessibility)
                 || visiblePermissions.contains(.screenRecording) {
                 permissions.setActivePermissionSurface(pollingDemandID, visible: true)
@@ -948,15 +951,21 @@ struct PermissionsPortalSections: View {
             }
         }
         .onDisappear {
+            permissions.setDiskSurface(pollingDemandID, visible: false)
             permissions.setActivePermissionSurface(pollingDemandID, visible: false)
         }
     }
 
     private func status(for permission: AppPermission) -> PermissionPortalRow.Status {
         switch permission {
-        case .accessibility: return permissions.accessibility ? .granted : .missing
+        case .accessibility:
+            if permissions.accessibilityIsPartial { return .partial }
+            return permissions.accessibility ? .granted : .missing
         case .screenRecording: return permissions.screenRecording ? .granted : .missing
-        case .fullDiskAccess: return permissions.fullDiskAccess ? .granted : .missing
+        case .fullDiskAccess:
+            if permissions.fullDiskAccessIsLimited { return .partial }
+            if permissions.diskAccessIsUnknown { return .unknown }
+            return permissions.fullDiskAccess ? .granted : .missing
         case .filesAndFolders:
             guard AppFeature.cleaner.isAvailable,
                   WhatsAppDownloadSupport.isEnabled else {
@@ -1004,13 +1013,24 @@ struct PermissionsPortalSections: View {
 }
 
 private struct PermissionPortalRow: View {
-    enum Status { case granted, missing, unknown }
+    enum Status { case granted, partial, missing, unknown }
 
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
     let permission: AppPermission
     let hub: FeatureHubStrings
     let status: Status
+
+    private var guide: PermissionGuideStrings { FeatureStrings.permissionGuide(l10n.language) }
+
+    private var scopedInstructions: String? {
+        guard Permissions.supportsScopedAccess, status != .granted else { return nil }
+        switch permission {
+        case .accessibility: return guide.appControlInstructions
+        case .fullDiskAccess: return guide.diskInstructions(hub)
+        default: return nil
+        }
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -1038,6 +1058,12 @@ private struct PermissionPortalRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if status == .granted, activeFeatures.isEmpty {
                     unusedCard
+                }
+                if let scopedInstructions {
+                    Text(scopedInstructions)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
                     if status != .granted, hasRequestFlow {
@@ -1078,7 +1104,7 @@ private struct PermissionPortalRow: View {
     private var statusColor: Color {
         switch status {
         case .granted: return PanelMetricColor.green(for: colorScheme)
-        case .missing: return PanelMetricColor.orange(for: colorScheme)
+        case .partial, .missing: return PanelMetricColor.orange(for: colorScheme)
         case .unknown: return .secondary
         }
     }
@@ -1086,6 +1112,7 @@ private struct PermissionPortalRow: View {
     private var chipText: String {
         switch status {
         case .granted: return hub.statusGranted
+        case .partial: return guide.partial
         case .missing: return hub.statusMissing
         case .unknown: return hub.statusUnknown
         }
@@ -1106,7 +1133,9 @@ private struct PermissionPortalRow: View {
 
     private var hasRequestFlow: Bool {
         switch permission {
-        case .accessibility, .screenRecording, .fullDiskAccess: return true
+        case .accessibility: return status == .missing
+        case .screenRecording: return true
+        case .fullDiskAccess: return !Permissions.supportsScopedAccess
         case .notifications: return Permissions.shared.notifications == .undetermined
         case .camera: return Permissions.shared.camera == .undetermined
         case .filesAndFolders, .automationFinder, .audioCapture, .appManagement: return false
@@ -1337,7 +1366,9 @@ extension AppFeature {
 extension AppPermission {
     func name(_ hub: FeatureHubStrings) -> String {
         switch self {
-        case .accessibility: return hub.permAccessibility
+        case .accessibility:
+            return Permissions.supportsScopedAccess
+                ? FeatureStrings.permissionGuide(L10n.shared.language).appControlTitle : hub.permAccessibility
         case .screenRecording: return hub.permScreenRecording
         case .fullDiskAccess: return hub.permFullDisk
         case .filesAndFolders: return hub.permFilesAndFolders
